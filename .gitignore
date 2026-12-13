@@ -1,0 +1,28 @@
+.DS_Store
+
+# Xcode
+# 构建产物统一放 .build/（点开头，Finder 与 ls 默认不显示）
+.build/
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+# XcodeGen 生成物，不提交（project.yml 才是唯一事实来源）
+iWorks.xcodeproj/
+iWorks/Resources/Info.plist
+
+# 本地运行时数据与日志（绝不入库）
+local-data/
+*.log
+.env
+.env.*
+
+# 设计稿中间产物
+*.tmp
+
+# Agent 工作区状态（计划、记忆）
+.workbuddy/
+
+# 需求与设计文档：仅存本地，不入公开仓库
+# （含定价 / 上架策略等商业判断；README 里的架构说明仍随代码走）
+docs/

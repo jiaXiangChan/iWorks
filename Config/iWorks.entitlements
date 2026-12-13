@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 红线：不开沙盒。
+	     1) 必须直读 iCloud 下的 Obsidian Vault（任意路径），沙盒化后换库要重新授权；
+	     2) S1 期 Python 子进程需要继承 Vault 访问权，沙盒下无法继承；
+	     3) 启动器要能调 NSWorkspace 打开任意 app / 文件夹。
+	     注意：本文件由 project.yml 的 CODE_SIGN_ENTITLEMENTS 直接引用，XcodeGen 不会重写它。 -->
+	<key>com.apple.security.app-sandbox</key>
+	<false/>
+</dict>
+</plist>
