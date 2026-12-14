@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iworks.local/schemas/setup.schema.json",
+  "title": "首次启动状态（GET /api/setup 的响应）",
+  "description": "PRD APP-003 首次启动初始化 / APP-004 运行环境自检 / APP-005 旧版本配置检测。",
+  "type": "object",
+  "required": ["version", "first_run", "boot_count", "schema_version", "checks", "migrations", "legacy"],
+  "properties": {
+    "version": { "type": "string" },
+    "first_run": {
+      "type": "boolean",
+      "description": "true 表示本次启动是首次启动（meta.first_run_at 尚不存在）"
+    },
+    "first_run_at": { "type": ["string", "null"], "format": "date-time" },
+    "init_completed_at": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "目录 / 库 / 配置 / Token / 调度器全部就绪的时间，只写一次"
+    },
+    "init_completed_version": { "type": ["string", "null"] },
+    "boot_count": { "type": "integer", "minimum": 1 },
+    "last_boot_at": { "type": ["string", "null"], "format": "date-time" },
+    "schema_version": { "type": "integer", "minimum": 1 },
+    "checks": { "$ref": "#/$defs/checks" },
+    "legacy": { "$ref": "#/$defs/legacy" },
+    "migrations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "source", "status", "applied_at"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["schema", "legacy_config"] },
+          "source": { "type": "string" },
+          "status": { "type": "string", "enum": ["ok", "empty", "rejected"] },
+          "detail": { "type": ["string", "null"] },
+          "applied_at": { "type": "string", "format": "date-time" }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "checks": {
+      "type": "object",
+      "required": ["ok", "checked_at", "summary", "items"],
+      "properties": {
+        "ok": { "type": "boolean", "description": "没有任何 status=fail 项" },
+        "checked_at": { "type": "string", "format": "date-time" },
+        "app_version": { "type": "string" },
+        "summary": {
+          "type": "object",
+          "required": ["total", "ok", "warn", "fail"],
+          "properties": {
+            "total": { "type": "integer", "minimum": 0 },
+            "ok": { "type": "integer", "minimum": 0 },
+            "warn": { "type": "integer", "minimum": 0 },
+            "fail": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "status", "detail", "hint"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "enum": [
+                  "python_runtime",
+                  "program_layout",
+                  "frontend_assets",
+                  "data_directory",
+                  "database",
+                  "logs",
+                  "token",
+                  "local_port"
+                ]
+              },
+              "label": { "type": "string" },
+              "status": { "type": "string", "enum": ["ok", "warn", "fail"] },
+              "detail": { "type": "string" },
+              "hint": { "type": "string", "description": "给用户的修复建议；为空表示无需处理" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "legacy": {
+      "type": "object",
+      "required": ["detected", "roots", "candidates", "source"],
+      "properties": {
+        "detected": { "type": "boolean" },
+        "scanned_at": { "type": ["string", "null"], "format": "date-time" },
+        "roots": { "type": "array", "items": { "type": "string" } },
+        "candidates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/legacySource" }
+        },
+        "source": {
+          "oneOf": [{ "$ref": "#/$defs/legacySource" }, { "type": "null" }],
+          "description": "首个可读的旧配置；null 表示未发现"
+        },
+        "note": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "legacySource": {
+      "type": "object",
+      "required": ["data_dir", "readable", "sections"],
+      "properties": {
+        "data_dir": { "type": "string" },
+        "config_file": { "type": ["string", "null"] },
+        "config_format": { "type": ["string", "null"], "enum": ["yaml", "json", null] },
+        "readable": { "type": "boolean" },
+        "modified_at": { "type": ["string", "null"], "format": "date-time" },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "label", "exists"],
+            "properties": {
+              "name": { "type": "string" },
+              "label": { "type": "string" },
+              "exists": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

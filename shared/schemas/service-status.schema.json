@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iworks.local/schemas/service-status.schema.json",
+  "title": "服务状态（GET /api/service/status）",
+  "type": "object",
+  "required": ["app", "state", "pid", "host", "port", "uptime_seconds", "schema_version"],
+  "properties": {
+    "app": { "type": "string", "const": "iworks" },
+    "state": { "type": "string", "enum": ["running", "degraded"] },
+    "pid": { "type": "integer" },
+    "host": { "type": "string" },
+    "port": { "type": "integer" },
+    "url": { "type": "string" },
+    "started_at": { "type": "string", "format": "date-time" },
+    "uptime_seconds": { "type": "integer", "minimum": 0 },
+    "token_required": { "type": "boolean" },
+    "schema_version": { "type": "integer" },
+    "config_updated_at": { "type": ["string", "null"] },
+    "scheduler_running": { "type": "boolean" },
+    "degraded_tasks": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": true
+}

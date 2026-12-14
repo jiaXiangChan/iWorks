@@ -7,15 +7,30 @@ build/
 DerivedData/
 xcuserdata/
 *.xcuserstate
-# XcodeGen 生成物，不提交（project.yml 才是唯一事实来源）
-iWorks.xcodeproj/
-iWorks/Resources/Info.plist
+# XcodeGen 生成物，不提交（apps/macos/project.yml 才是唯一事实来源）
+apps/macos/iWorks.xcodeproj/
+apps/macos/iWorks/Resources/Info.plist
 
 # 本地运行时数据与日志（绝不入库）
 local-data/
 *.log
 .env
 .env.*
+
+# Python 后端（TAS 3.3：保留原有 Python 技术栈）
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+# 运行数据不放仓库（TAS 7.1：用户数据目录在 ~/Library/Application Support/WayneOS）
+backend/data/*
+!backend/data/.gitkeep
+
+# .NET / WinUI 构建产物
+apps/windows/bin/
+apps/windows/obj/
+*.user
 
 # 设计稿中间产物
 *.tmp

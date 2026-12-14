@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iworks.local/schemas/task.schema.json",
+  "title": "任务（GET /api/tasks 的单条）",
+  "type": "object",
+  "required": ["id", "name", "available", "enabled", "interval_seconds", "last_status"],
+  "properties": {
+    "id": { "type": "string" },
+    "name": { "type": "string" },
+    "description": { "type": "string" },
+    "available": {
+      "type": "boolean",
+      "description": "false 表示原有业务尚未迁移：只登记、不执行，手动触发返回 409"
+    },
+    "enabled": { "type": "boolean" },
+    "interval_seconds": { "type": "integer", "minimum": 30 },
+    "next_run_in_seconds": { "type": ["integer", "null"] },
+    "next_run_at": { "type": ["string", "null"], "format": "date-time" },
+    "last_run_at": { "type": ["string", "null"], "format": "date-time" },
+    "last_status": { "type": "string", "enum": ["never", "ok", "failed"] },
+    "last_message": { "type": ["string", "null"] },
+    "runs": { "type": "integer", "minimum": 0 },
+    "failures": { "type": "integer", "minimum": 0 }
+  },
+  "additionalProperties": true
+}

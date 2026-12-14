@@ -1,0 +1,56 @@
+# 本机 API 契约 v1
+
+> 与 `backend/api/router.py` 的路由表一一对应。改接口必须同时改这里、`docs/API.md` 和前端调用处。
+> 结构定义见 `shared/schemas/`。
+
+## 传输
+
+| 项 | 约定 |
+|---|---|
+| 协议 | HTTP/1.1 + JSON（UTF-8） |
+| 监听 | 仅回环：`127.0.0.1` / `localhost` / `::1`（TAS 5.3） |
+| 基地址 | `http://127.0.0.1:{port}`，端口来自配置，默认 8787 |
+| 请求体上限 | 2 MB |
+| 错误信封 | `{"error":{"code":"...","message":"...","details":...}}` |
+
+## 鉴权
+
+- `/api/health` 免鉴权（只读、无敏感信息，供原生层探活）。
+- 其余接口二选一：
+  - `Authorization: Bearer <token>`：桌面管理层读 `config/api-token`（0600）；
+  - `Cookie: iworks_session=<token>`：浏览器由 `GET /` 响应下发，HttpOnly + SameSite=Strict，前端 JS 读不到。
+- 所有请求校验 `Host` 必须是回环地址；带 `Origin` 时必须是同源回环。
+- `security.require_token=false` 时关闭鉴权，仅用于本地排障，不建议长期使用。
+
+## 端点
+
+| 方法 | 路径 | 用途 | 关键字段 |
+|---|---|---|---|
+| GET | `/api/health` | 健康检查 | `status` `version` `pid` `uptime_seconds` |
+| GET | `/api/system/info` | 系统与路径信息 | `platform` `runtime` `paths` |
+| GET | `/api/config` | 读取配置 | `config` `warnings` `updated_at` |
+| PUT | `/api/config` | 局部更新配置（深合并） | `changed` `warnings` `requires_restart` |
+| POST | `/api/config/export` | 备份当前配置 | `path` `exported_at` |
+| POST | `/api/config/import` | 整份替换配置 | 同 PUT |
+| GET | `/api/datasources` | 数据源清单 + 探测 | `sources[].report` |
+| POST | `/api/datasources/test` | 探测单个路径 | `report` |
+| GET | `/api/service/status` | 服务自身状态 | `state` `scheduler_running` `degraded_tasks` |
+| POST | `/api/service/restart` | 请求重启（202） | `exit_code=75` |
+| GET | `/api/tasks` | 任务清单 + 最近记录 | `tasks` `recent_runs` |
+| POST | `/api/tasks/{id}/run` | 手动触发；未迁移任务返回 409 | `task` |
+| GET | `/api/task-runs` | 任务执行历史 | `runs` |
+| GET | `/api/logs/files` | 日志文件列表 | `files` `directory` |
+| GET | `/api/logs?name=&lines=` | 日志尾部 | `lines` `truncated` |
+| GET | `/api/setup` | 首次启动状态 + 环境自检 + 旧配置扫描 | `first_run` `boot_count` `checks` `legacy` `migrations` |
+| POST | `/api/setup/checks` | 重跑运行环境自检（8 项） | `checks` |
+| POST | `/api/setup/import-legacy` | 导入旧版本配置；无源 404 / 校验失败 422 | `applied` `changed` `plan` `requires_restart` |
+
+## 状态枚举
+
+服务：`Stopped` / `Starting` / `Running` / `Degraded` / `Restarting` / `Error`（TAS 6.2）。
+后端自报只可能 `running` 或 `degraded`，其余状态由桌面管理层维护。
+
+## 重启语义
+
+`POST /api/service/restart` 返回 202 后，后端约 0.6 秒内以退出码 **75** 退出。
+桌面管理层监听退出码并重新拉起；没有管理层时需手动启动（接口响应里也有说明）。

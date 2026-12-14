@@ -1,0 +1,47 @@
+{
+  "service": {
+    "port": 8787,
+    "host": "127.0.0.1"
+  },
+  "workspace": {
+    "vault_path": "",
+    "notes_dir": "",
+    "content_dir": "",
+    "inspiration_dir": "",
+    "material_dir": ""
+  },
+  "polling": {
+    "vault_poll_seconds": 30,
+    "auto_refresh_seconds": 60
+  },
+  "tasks": {
+    "housekeeping": {
+      "enabled": true,
+      "interval_seconds": 900
+    },
+    "vault_index": {
+      "enabled": false,
+      "interval_seconds": 300
+    },
+    "briefing": {
+      "enabled": false,
+      "interval_seconds": 3600
+    },
+    "calendar_sync": {
+      "enabled": false,
+      "interval_seconds": 1800
+    },
+    "photo_sync": {
+      "enabled": false,
+      "interval_seconds": 1800
+    }
+  },
+  "logging": {
+    "level": "INFO",
+    "max_bytes": 5242880,
+    "backup_count": 3
+  },
+  "security": {
+    "require_token": true
+  }
+}

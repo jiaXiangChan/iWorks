@@ -1,0 +1,71 @@
+"""API 路由表（TAS 5.2）。
+
+用显式表而不是装饰器注册：路径与实现集中可见，新增接口必须同时出现在这张表里，
+方便和 `docs/API.md`、`shared/api-contracts/` 对齐。
+"""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from api import handlers
+from api.http_server import ApiRequest, ApiResponse
+from app.errors import ApiError
+
+Handler = Callable[[object, ApiRequest, dict[str, str]], ApiResponse]
+
+ROUTES: list[tuple[str, str, Handler]] = [
+    ("GET", "api/health", handlers.health),
+    ("GET", "api/system/info", handlers.system_info),
+    ("GET", "api/config", handlers.get_config),
+    ("PUT", "api/config", handlers.update_config),
+    ("POST", "api/config/export", handlers.export_config),
+    ("POST", "api/config/import", handlers.import_config),
+    ("GET", "api/datasources", handlers.list_datasources),
+    ("POST", "api/datasources/test", handlers.test_datasource),
+    ("GET", "api/service/status", handlers.service_status),
+    ("POST", "api/service/restart", handlers.request_restart),
+    ("GET", "api/tasks", handlers.list_tasks),
+    ("POST", "api/tasks/{task_id}/run", handlers.run_task),
+    ("GET", "api/logs", handlers.read_log),
+    ("GET", "api/logs/files", handlers.list_log_files),
+    ("GET", "api/task-runs", handlers.list_task_runs),
+    ("GET", "api/setup", handlers.get_setup),
+    ("POST", "api/setup/checks", handlers.rerun_checks),
+    ("POST", "api/setup/import-legacy", handlers.import_legacy),
+]
+
+
+def dispatch(app, request: ApiRequest) -> ApiResponse:
+    segments = [part for part in request.path.strip("/").split("/") if part]
+    allowed: list[str] = []
+    for method, pattern, handler in ROUTES:
+        params = _match(pattern, segments)
+        if params is None:
+            continue
+        if method != request.method:
+            allowed.append(method)
+            continue
+        return handler(app, request, params)
+
+    if allowed:
+        raise ApiError(
+            405,
+            "method_not_allowed",
+            f"{request.path} 不支持 {request.method}",
+            {"allowed": sorted(set(allowed))},
+        )
+    raise ApiError(404, "not_found", f"接口不存在：{request.path}")
+
+
+def _match(pattern: str, segments: list[str]) -> dict[str, str] | None:
+    parts = pattern.split("/")
+    if len(parts) != len(segments):
+        return None
+    params: dict[str, str] = {}
+    for expected, actual in zip(parts, segments):
+        if expected.startswith("{") and expected.endswith("}"):
+            params[expected[1:-1]] = actual
+        elif expected != actual:
+            return None
+    return params

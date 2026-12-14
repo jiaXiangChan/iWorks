@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iworks.local/schemas/config.schema.json",
+  "title": "Wayne OS Desktop 配置",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["service", "workspace", "polling", "tasks", "logging", "security"],
+  "properties": {
+    "service": {
+      "type": "object",
+      "required": ["port", "host"],
+      "properties": {
+        "port": { "type": "integer", "minimum": 1024, "maximum": 65535, "default": 8787 },
+        "host": { "type": "string", "enum": ["127.0.0.1", "localhost", "::1"], "default": "127.0.0.1" }
+      },
+      "additionalProperties": false
+    },
+    "workspace": {
+      "type": "object",
+      "properties": {
+        "vault_path": { "type": "string", "default": "" },
+        "notes_dir": { "type": "string", "default": "" },
+        "content_dir": { "type": "string", "default": "" },
+        "inspiration_dir": { "type": "string", "default": "" },
+        "material_dir": { "type": "string", "default": "" }
+      },
+      "additionalProperties": false
+    },
+    "polling": {
+      "type": "object",
+      "properties": {
+        "vault_poll_seconds": { "type": "integer", "minimum": 5, "default": 30 },
+        "auto_refresh_seconds": { "type": "integer", "minimum": 5, "default": 60 }
+      },
+      "additionalProperties": false
+    },
+    "tasks": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "interval_seconds": { "type": "integer", "minimum": 30 }
+        },
+        "additionalProperties": false
+      },
+      "properties": {
+        "housekeeping": { "$ref": "#/$defs/task" },
+        "vault_index": { "$ref": "#/$defs/task" },
+        "briefing": { "$ref": "#/$defs/task" },
+        "calendar_sync": { "$ref": "#/$defs/task" },
+        "photo_sync": { "$ref": "#/$defs/task" }
+      }
+    },
+    "logging": {
+      "type": "object",
+      "properties": {
+        "level": { "type": "string", "enum": ["DEBUG", "INFO", "WARNING", "ERROR"], "default": "INFO" },
+        "max_bytes": { "type": "integer", "minimum": 65536, "default": 5242880 },
+        "backup_count": { "type": "integer", "minimum": 0, "maximum": 20, "default": 3 }
+      },
+      "additionalProperties": false
+    },
+    "security": {
+      "type": "object",
+      "properties": {
+        "require_token": { "type": "boolean", "default": true }
+      },
+      "additionalProperties": false
+    }
+  },
+  "$defs": {
+    "task": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "interval_seconds": { "type": "integer", "minimum": 30 }
+      },
+      "additionalProperties": false
+    }
+  }
+}

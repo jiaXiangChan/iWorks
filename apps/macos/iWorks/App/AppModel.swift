@@ -1,0 +1,411 @@
+import AppKit
+import Foundation
+
+/// 桌面管理层的状态中枢（TAS 2.1 第一层 / PRD 4.2–4.5、4.10、5.x）。
+///
+/// 不承载业务：所有数据都通过本机 API 取，进程生命周期交给 `PythonHost`，
+/// 恢复策略交给 `ServiceManager`。界面只读这里的 @Published。
+@MainActor
+final class AppModel: ObservableObject {
+
+    // MARK: - 服务
+    @Published private(set) var state: ServiceState = .stopped
+    @Published private(set) var serviceMessage = "尚未启动"
+    @Published private(set) var lastError: String?
+    @Published private(set) var status: ServiceStatus?
+    @Published private(set) var systemInfo: SystemInfo?
+
+    // MARK: - 配置 / 数据源
+    @Published private(set) var config: AppConfig?
+    @Published private(set) var configWarnings: [ConfigWarning] = []
+    @Published private(set) var dataSourceReport: DataSourceReport?
+    @Published var vaultPath: String = ""
+    @Published var port: Int
+
+    // MARK: - 权限
+    @Published private(set) var startupState: LaunchAtLoginState = .unavailable
+    @Published private(set) var calendarPermission: CalendarManager.Permission = .unknown
+    @Published private(set) var notificationStatus = "未申请"
+
+    // MARK: - 日志
+    @Published private(set) var logFiles: [String] = []
+    @Published var selectedLog = "backend.log"
+    @Published private(set) var logText = "尚未读取"
+
+    // MARK: - 初始化 / 自检
+    @Published private(set) var setup: SetupSnapshot?
+    @Published private(set) var checks: SetupChecks?
+    @Published private(set) var legacyImport: LegacyImportResult?
+    @Published private(set) var setupBusy = false
+
+    @Published private(set) var busy = false
+
+    private var host: PythonHost
+    private var lifecycle = ServiceManager()
+    private var monitorTask: Task<Void, Never>?
+    private var userStopped = false
+    private var transition = false
+    private var launcherSettings: RuntimePaths.LauncherSettings
+
+    init() {
+        let settings = RuntimePaths.loadLauncherSettings()
+        launcherSettings = settings
+        port = settings.port
+        host = PythonHost(port: settings.port)
+        startupState = StartupManager.state
+        calendarPermission = CalendarManager.currentStatus()
+
+        Task { await bootstrap() }
+    }
+
+    // MARK: - 派生展示
+
+    var uptimeText: String {
+        guard let seconds = status?.uptimeSeconds else { return "—" }
+        let total = max(0, seconds)
+        let day = total / 86400
+        let hour = (total % 86400) / 3600
+        let minute = (total % 3600) / 60
+        if day > 0 { return "\(day) 天 \(hour) 小时" }
+        if hour > 0 { return "\(hour) 小时 \(minute) 分" }
+        if minute > 0 { return "\(minute) 分" }
+        return "\(total) 秒"
+    }
+
+    var workbenchURL: URL { host.baseURL }
+    var usingExternalInstance: Bool { host.attached }
+
+    private var client: APIClient {
+        APIClient(baseURL: host.baseURL, token: RuntimePaths.apiToken())
+    }
+
+    // MARK: - 启动 / 停止 / 重启
+
+    func bootstrap() async {
+        await refreshPermissions()
+        await start()
+        loadLogFiles()
+    }
+
+    func start() async {
+        guard !busy else { return }
+        busy = true
+        transition = true
+        state = .starting
+        serviceMessage = "正在拉起后端服务…"
+        lastError = nil
+        defer {
+            busy = false
+            transition = false
+        }
+
+        do {
+            try await host.start()
+            guard await client.health() else {
+                throw PythonHost.HostError.healthTimeout(seconds: 5)
+            }
+            lifecycle.recordHealthy()
+            userStopped = false
+            state = .running
+            serviceMessage = host.attached ? "已接入正在运行的后端实例" : "服务已就绪"
+            await refreshStatus()
+            await loadConfig()
+            await loadSetup()
+            startMonitoring()
+        } catch {
+            lifecycle.recordFailure()
+            state = .error
+            serviceMessage = "启动失败"
+            lastError = error.localizedDescription
+            startMonitoring()
+        }
+    }
+
+    func stop() async {
+        guard !busy else { return }
+        transition = true
+        userStopped = true
+        let attached = host.attached
+        host.stop()
+        status = nil
+        state = .stopped
+        serviceMessage = attached ? "已断开；该实例由外部启动，进程仍在运行" : "服务已停止"
+        transition = false
+    }
+
+    func restart() async {
+        guard !busy else { return }
+        transition = true
+        userStopped = false
+        state = .restarting
+        serviceMessage = "正在重启服务…"
+        host.stop()
+        transition = false
+        await start()
+    }
+
+    func applyPort() async {
+        guard (1024...65535).contains(port) else {
+            lastError = "端口需在 1024–65535 之间（SERVICE-009）"
+            return
+        }
+        launcherSettings.port = port
+        RuntimePaths.saveLauncherSettings(launcherSettings)
+        host.updatePort(port)
+        await restart()
+    }
+
+    // MARK: - 状态刷新
+
+    private func startMonitoring() {
+        guard monitorTask == nil else { return }
+        monitorTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                guard let self else { return }
+                await self.poll()
+            }
+        }
+    }
+
+    private func poll() async {
+        guard !busy, !transition else { return }
+
+        if host.isRunning {
+            guard await client.health() else {
+                if state.isActive {
+                    state = .degraded
+                    serviceMessage = "健康检查失败，服务可能无响应"
+                }
+                return
+            }
+            if let latest = try? await client.serviceStatus() {
+                status = latest
+                state = latest.state == "degraded" ? .degraded : .running
+                serviceMessage = latest.degradedTasks.isEmpty ? "服务运行中" : "部分任务异常"
+            } else if !state.isActive {
+                state = .running
+                serviceMessage = "服务运行中"
+            }
+            return
+        }
+
+        // 进程已不在：只在「之前是运行态」时判为崩溃，避免用户主动停止后被拉起
+        guard !userStopped, state.isActive || state.isBusy else { return }
+        lifecycle.recordFailure()
+        guard lifecycle.shouldAutoRestart(userStopped: userStopped) else {
+            state = .error
+            serviceMessage = "已停止自动恢复"
+            lastError = lifecycle.failureHint
+            return
+        }
+
+        state = .restarting
+        serviceMessage = "后端异常退出，\(Int(lifecycle.backoff)) 秒后自动恢复"
+        lastError = "后端进程已退出，正在按策略恢复"
+        try? await Task.sleep(nanoseconds: UInt64(lifecycle.backoff * 1_000_000_000))
+        guard !userStopped else { return }
+        await start()
+    }
+
+    func refreshStatus() async {
+        guard host.isRunning, await client.health() else { return }
+        if let latest = try? await client.serviceStatus() {
+            status = latest
+            state = latest.state == "degraded" ? .degraded : .running
+        }
+        if let info = try? await client.systemInfo() {
+            systemInfo = info
+        }
+    }
+
+    // MARK: - 配置
+
+    func loadConfig() async {
+        guard host.isRunning else { return }
+        do {
+            let envelope = try await client.config()
+            config = envelope.config
+            configWarnings = envelope.warnings ?? []
+            vaultPath = envelope.config.workspace.vaultPath
+            try await alignPort(with: envelope.config.service.port)
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// 启动参数里的端口是「管理层事实」，后端配置里的端口是「持久化事实」。
+    /// 两者不一致时以管理层为准写回，避免下次启动读到旧端口。
+    private func alignPort(with configPort: Int) async throws {
+        guard configPort != port else { return }
+        let envelope = try await client.updateConfig(ConfigPatch(service: .init(port: port)))
+        config = envelope.config
+    }
+
+    func saveVaultPath() async {
+        let value = vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            let envelope = try await client.updateConfig(ConfigPatch(workspace: .init(vaultPath: value)))
+            config = envelope.config
+            configWarnings = envelope.warnings ?? []
+            vaultPath = envelope.config.workspace.vaultPath
+            serviceMessage = "Vault 路径已保存"
+            lastError = nil
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func testDataSource() async {
+        let value = vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else {
+            lastError = "请先填写 Vault 路径"
+            return
+        }
+        do {
+            dataSourceReport = try await client.testDataSource(path: value)
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    // MARK: - 权限
+
+    // MARK: - 初始化 / 自检
+
+    /// 读取首次启动与自检状态（APP-003/004/005）。只在启动成功与用户手动触发时调用：
+    /// 后端这一步会扫旧项目目录，不能放进 4 秒轮询里。
+    func loadSetup() async {
+        guard host.isRunning else { return }
+        do {
+            let snapshot = try await client.setup()
+            setup = snapshot
+            checks = snapshot.checks
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func rerunChecks() async {
+        guard host.isRunning, !setupBusy else { return }
+        setupBusy = true
+        defer { setupBusy = false }
+        do {
+            let report = try await client.runChecks()
+            checks = report
+            serviceMessage = report.ok ? "自检全部通过" : "自检存在未通过项"
+            lastError = nil
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func importLegacyConfig() async {
+        guard host.isRunning, !setupBusy else { return }
+        setupBusy = true
+        defer { setupBusy = false }
+        do {
+            let result = try await client.importLegacy()
+            legacyImport = result
+            if result.applied {
+                serviceMessage = "已导入旧配置 \(result.plan?.mapped.count ?? 0) 项"
+                await loadConfig()
+            } else {
+                serviceMessage = result.reason ?? "旧配置中没有可迁移字段"
+            }
+            lastError = nil
+            await loadSetup()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func refreshPermissions() async {
+        startupState = StartupManager.state
+        calendarPermission = CalendarManager.currentStatus()
+        notificationStatus = NotificationManager.statusTitle(await NotificationManager.authorizationStatus())
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try StartupManager.setEnabled(enabled)
+            launcherSettings.launchAtLogin = enabled
+            RuntimePaths.saveLauncherSettings(launcherSettings)
+            startupState = StartupManager.state
+            lastError = nil
+        } catch {
+            startupState = StartupManager.state
+            lastError = "无法\(enabled ? "开启" : "关闭")自启动：\(error.localizedDescription)"
+        }
+    }
+
+    func requestCalendarAccess() async {
+        let granted = await CalendarManager.requestAccess()
+        calendarPermission = CalendarManager.currentStatus()
+        if !granted {
+            serviceMessage = "日历权限未授予；其他功能不受影响（PERM-006）"
+        }
+    }
+
+    func requestNotificationAccess() async {
+        let granted = await NotificationManager.requestAuthorization()
+        notificationStatus = NotificationManager.statusTitle(await NotificationManager.authorizationStatus())
+        if granted {
+            await NotificationManager.send(title: "Wayne OS Desktop", body: "通知通道已就绪。")
+        } else {
+            serviceMessage = "通知权限未授予；其他功能不受影响（PERM-006）"
+        }
+    }
+
+    // MARK: - 日志
+
+    func loadLogFiles() {
+        let manager = FileManager.default
+        let items = (try? manager.contentsOfDirectory(at: RuntimePaths.logsDirectory, includingPropertiesForKeys: nil))?
+            .filter { $0.lastPathComponent.contains(".log") }
+            .map { $0.lastPathComponent }
+            .sorted() ?? []
+
+        logFiles = items.isEmpty ? ["backend.log", "launcher.log"] : items
+        if !logFiles.contains(selectedLog) {
+            selectedLog = logFiles.contains("backend.log") ? "backend.log" : (logFiles.first ?? "backend.log")
+        }
+    }
+
+    func loadLog() async {
+        let url = RuntimePaths.logsDirectory.appendingPathComponent(selectedLog)
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+            logText = "日志尚不存在：\(url.path)"
+            return
+        }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        logText = lines.suffix(400).joined(separator: "\n")
+    }
+
+    // MARK: - 系统动作
+
+    func openWorkbench() {
+        NSWorkspace.shared.open(workbenchURL)
+    }
+
+    func openLogDirectory() {
+        NSWorkspace.shared.open(RuntimePaths.logsDirectory)
+    }
+
+    func openDataDirectory() {
+        NSWorkspace.shared.open(RuntimePaths.appSupport)
+    }
+
+    func openSettingsWindow() {
+        NSApp.activate(ignoringOtherApps: true)
+        if NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) { return }
+        NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
+    }
+
+    /// 退出路径（同步）：取消监控并回收子进程。
+    func shutdownSynchronously() {
+        monitorTask?.cancel()
+        monitorTask = nil
+        host.stop()
+    }
+}

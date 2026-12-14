@@ -1,0 +1,151 @@
+import Foundation
+
+/// 后端 REST 客户端（TAS 5.1 / 5.3）。
+///
+/// - 只连 `127.0.0.1`；
+/// - Token 每次从 `config/api-token` 读（后端首启生成、0600），不写死在代码或 UserDefaults；
+/// - 错误统一解出后端的 `{error:{code,message}}` 信封，界面直接展示中文原因。
+struct APIClient {
+
+    enum ClientError: LocalizedError {
+        case server(String)
+        case transport(String)
+        case decoding(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .server(let message): return message
+            case .transport(let message): return "无法连接本地服务：\(message)"
+            case .decoding(let message): return "响应解析失败：\(message)"
+            }
+        }
+    }
+
+    let baseURL: URL
+    var token: String?
+
+    init(baseURL: URL, token: String? = RuntimePaths.apiToken()) {
+        self.baseURL = baseURL
+        self.token = token
+    }
+
+    // MARK: - 基础请求
+
+    /// 健康检查：未就绪是常态，返回 false 而不是抛错。
+    func health() async -> Bool {
+        guard let url = URL(string: "/api/health", relativeTo: baseURL) else { return false }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 2
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse else { return false }
+        return (200..<300).contains(http.statusCode)
+    }
+
+    func serviceStatus() async throws -> ServiceStatus {
+        try await get("/api/service/status")
+    }
+
+    func systemInfo() async throws -> SystemInfo {
+        try await get("/api/system/info")
+    }
+
+    func config() async throws -> ConfigEnvelope {
+        try await get("/api/config")
+    }
+
+    func updateConfig(_ patch: ConfigPatch) async throws -> ConfigEnvelope {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let data = try encoder.encode(patch)
+        return try await send("/api/config", method: "PUT", body: data)
+    }
+
+    func testDataSource(path: String) async throws -> DataSourceReport {
+        let payload = try JSONEncoder().encode(["path": path])
+        let envelope: DataSourceEnvelope = try await send("/api/datasources/test", method: "POST", body: payload)
+        return envelope.report
+    }
+
+    func requestRestart() async throws -> Bool {
+        struct Result: Decodable { let requested: Bool }
+        let result: Result = try await send("/api/service/restart", method: "POST", body: Data("{}".utf8))
+        return result.requested
+    }
+
+    // MARK: - 首次启动 / 环境自检（PRD APP-003/004/005）
+
+    func setup() async throws -> SetupSnapshot {
+        try await get("/api/setup")
+    }
+
+    func runChecks() async throws -> SetupChecks {
+        let envelope: SetupChecksEnvelope = try await send(
+            "/api/setup/checks", method: "POST", body: Data("{}".utf8)
+        )
+        return envelope.checks
+    }
+
+    func importLegacy() async throws -> LegacyImportResult {
+        try await send("/api/setup/import-legacy", method: "POST", body: Data("{}".utf8))
+    }
+
+
+    // MARK: - 内部
+
+    private func get<T: Decodable>(_ path: String) async throws -> T {
+        try await send(path, method: "GET", body: nil)
+    }
+
+    private func send<T: Decodable>(_ path: String, method: String, body: Data?) async throws -> T {
+        guard let url = URL(string: path, relativeTo: baseURL) else {
+            throw ClientError.transport("非法地址 \(path)")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.timeoutInterval = 8
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        if let token, !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+        }
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw ClientError.transport(error.localizedDescription)
+        }
+
+        guard let http = response as? HTTPURLResponse else {
+            throw ClientError.transport("无 HTTP 响应")
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            if let envelope = try? JSONDecoder().decode(APIErrorEnvelope.self, from: data) {
+                throw ClientError.server(envelope.error.message)
+            }
+            throw ClientError.server("请求失败（HTTP \(http.statusCode)）")
+        }
+
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        do {
+            return try decoder.decode(T.self, from: data)
+        } catch {
+            throw ClientError.decoding(error.localizedDescription)
+        }
+    }
+}
+
+private struct APIErrorEnvelope: Decodable {
+    struct Inner: Decodable {
+        let code: String
+        let message: String
+    }
+
+    let error: Inner
+}
