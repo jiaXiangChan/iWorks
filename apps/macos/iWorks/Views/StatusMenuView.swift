@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// 菜单栏菜单（PRD 4.5 TRAY-001…008）。
@@ -9,8 +10,11 @@ struct StatusMenuView: View {
 
         Divider()
 
+        Button("打开主窗口") { model.openMainWindow() }
+            .keyboardShortcut(",", modifiers: .command)
+
         Button("打开工作台") { model.openWorkbench() }
-            .keyboardShortcut("o")
+            .keyboardShortcut("o", modifiers: .command)
 
         if model.state.isActive || model.state.isBusy {
             Button("重启服务") { Task { await model.restart() } }
@@ -35,7 +39,6 @@ struct StatusMenuView: View {
         Divider()
 
         Button("查看日志") { model.openLogDirectory() }
-        Button("设置…") { model.openSettingsWindow() }
 
         Divider()
 

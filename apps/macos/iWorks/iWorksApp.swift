@@ -1,10 +1,11 @@
+import AppKit
+import Combine
 import SwiftUI
 
 /// App 入口（macOS 管理层的唯一入口）。
 ///
-/// 形态：菜单栏常驻（LSUIElement），没有 Dock 图标与主窗口；
-/// 设置窗口由 `Settings` scene 提供，通过菜单栏「设置…」打开。
-/// 工作台本身仍在浏览器里，由本地 Python 服务提供。
+/// 形态：菜单栏常驻（LSUIElement）+ 原生主窗口（左侧导航滑轨 + 右侧工作区）。
+/// 主窗口是桌面端唯一的配置与监控入口；浏览器只承载工作台业务页面。
 @main
 struct IWorksApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -14,12 +15,40 @@ struct IWorksApp: App {
         MenuBarExtra {
             StatusMenuView(model: model)
         } label: {
-            Image(systemName: model.state.menuBarSymbol)
+            MenuBarLabel(model: model)
         }
         .menuBarExtraStyle(.menu)
 
-        Settings {
-            SettingsView(model: model)
+        Window("Wayne OS Desktop", id: "main") {
+            MainWindowView(model: model)
         }
+        .defaultSize(width: 1060, height: 720)
+        .windowResizability(.contentMinSize)
+        .commands {
+            // 替换系统默认「设置…」：本软件没有独立设置面板，主窗口即管理入口。
+            CommandGroup(replacing: .appSettings) {
+                Button("打开主窗口") {
+                    NotificationCenter.default.post(name: .openMainWindowRequested, object: nil)
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
+        }
+    }
+}
+
+/// 菜单栏图标兼作主窗口的调度桥：
+/// `openWindow` 环境动作只在视图层级可用，`AppModel` 与菜单项都通过通知请求这里执行。
+private struct MenuBarLabel: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Image(systemName: model.state.menuBarSymbol)
+            .onReceive(NotificationCenter.default.publisher(for: .openMainWindowRequested)) { _ in
+                openWindow(id: "main")
+                DispatchQueue.main.async {
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+            }
     }
 }

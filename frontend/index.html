@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Wayne OS Desktop</title>
+  <title>Wayne OS 工作台</title>
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%233C3489'/%3E%3Ctext x='16' y='22' font-size='15' font-family='-apple-system' font-weight='700' text-anchor='middle' fill='%23EF9F27'%3EiW%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/app.css">
@@ -40,23 +40,17 @@
         <button class="nav-item" data-view="learn"><svg><use href="#i-learn"/></svg><span>学习中心</span></button>
         <button class="nav-item" data-view="reminders"><svg><use href="#i-reminders"/></svg><span>提醒</span></button>
       </nav>
-
-      <div class="rail-foot">
-        <span class="dot" id="rail-dot"></span>
-        <span id="rail-state">未连接</span>
-        <span class="rail-version" id="rail-version">—</span>
-      </div>
     </aside>
 
     <main class="main">
-      <!-- 服务未启动 / 不可用（PRD WEB-005/006）：只引导用户去桌面端软件处理，不在浏览器里配置 -->
+      <!-- 服务不可用时的连接引导（PRD WEB-005/006）：只指引到桌面端软件，不展示运行状态、不做配置 -->
       <div class="offline" id="offline" hidden>
         <div class="offline-body">
           <strong id="offline-title">后台服务未启动</strong>
           <span id="offline-detail">当前无法连接本地服务，请打开 Wayne OS Desktop 软件启动服务。</span>
           <ol class="offline-steps">
-            <li>点击菜单栏（Windows 为任务栏托盘）的 <b>Wayne OS</b> 图标</li>
-            <li>选择「启动服务」，或打开「设置…」检查配置与失败原因</li>
+            <li>点击菜单栏的 <b>Wayne OS</b> 图标</li>
+            <li>选择「打开主窗口」，在 <b>iWorks 监控</b> 中查看状态或启动服务</li>
             <li>服务就绪后点击右侧「重新检测」回到工作台</li>
           </ol>
         </div>
@@ -66,12 +60,9 @@
       <header class="topbar">
         <div class="topbar-title">
           <h1 id="view-title">今日简报</h1>
-          <p class="sub" id="view-sub">本机运行 · 数据来自本地服务</p>
+          <p class="sub" id="view-sub">今日重点 · 待办 · AI 建议</p>
         </div>
-        <div class="top-actions">
-          <span class="pill" id="service-pill"><span class="dot"></span><span id="service-label">连接中</span></span>
-          <button class="btn btn-ghost" id="refresh-btn">刷新</button>
-        </div>
+        <button class="btn btn-ghost" id="refresh-btn">刷新</button>
       </header>
 
       <div class="views">
@@ -81,53 +72,22 @@
             <div>
               <p class="eyebrow" id="today-date">—</p>
               <h2 id="greeting">欢迎回来</h2>
-              <p class="hero-copy">今日重点、待办与 AI 建议属于简报模块（Phase 4）。当前页面只呈现真实运行状态，不摆占位数据。</p>
+              <p class="hero-copy">这里只承载工作台业务内容。服务管理与配置请在桌面端软件的「iWorks 监控」中查看。</p>
             </div>
-            <div class="hero-side">
-              <span class="hero-label">后台服务</span>
-              <span class="hero-value" id="hero-state">—</span>
-              <span class="hero-meta" id="hero-uptime">—</span>
-            </div>
-          </div>
-
-          <div class="grid-3">
-            <article class="card">
-              <h3>运行状态</h3>
-              <dl class="kv" id="today-runtime">
-                <div><dt>进程</dt><dd>—</dd></div>
-              </dl>
-            </article>
-            <article class="card">
-              <h3>数据源</h3>
-              <div id="today-source" class="stack">—</div>
-            </article>
-            <article class="card">
-              <h3>自动任务</h3>
-              <div id="today-tasks" class="stack">—</div>
-            </article>
           </div>
 
           <article class="card card-notice">
             <h3>今日简报尚未迁移</h3>
-            <p>原有简报生成链路（Obsidian 待办 + 新增笔记 → 四问决策入口）属 Phase 4 业务迁移范围。本版本先完成桌面化底座：后台常驻、配置、日志、调度与异常恢复。</p>
+            <p>原有简报生成链路（Obsidian 待办 + 新增笔记 → 四问决策入口）属 Phase 4 业务迁移范围。桌面化底座（后台常驻、配置、日志、调度、异常恢复）已在 Wayne OS Desktop 软件中就绪。</p>
           </article>
         </section>
 
         <!-- 数字资产 -->
         <section class="view" data-page="assets">
-          <article class="card">
-            <h3>Obsidian Vault</h3>
-            <p class="card-copy">路径只读写用户授权目录，软件不会移动、复制或删除原始笔记。</p>
-            <dl class="kv" id="assets-vault">
-              <div><dt>当前配置</dt><dd>—</dd></div>
-            </dl>
-            <p class="hint">数据源路径、目录与轮询间隔请在桌面端软件「设置 › 数据源」中配置，首次使用也可在软件的首次配置引导中完成。</p>
-          </article>
-
           <article class="card card-empty">
-            <h3>资产索引尚未迁移</h3>
-            <p>原有扫描器只索引 `.md`、增量比对 `mtime + size`、按目录规则分类。迁移到桌面版之前，这里不显示任何虚构的资产数量。</p>
-            <p class="hint">配置统一在桌面端软件完成，浏览器只承载工作台业务页面。</p>
+            <h3>数字资产尚未迁移</h3>
+            <p>原有扫描器只索引 <code>.md</code>、增量比对 <code>mtime + size</code>、按目录规则分类。迁移到桌面版之前，这里不显示任何虚构的资产数量。</p>
+            <p class="hint">Vault 与目录配置请在 Wayne OS Desktop 软件中完成，浏览器只承载工作台业务页面。</p>
           </article>
         </section>
 
@@ -135,7 +95,7 @@
         <section class="view" data-page="launcher">
           <article class="card card-empty">
             <h3>启动器尚未迁移</h3>
-            <p>快速打开应用、网址、文件与文件夹需要 NSWorkspace（macOS）/ ShellExecute（Windows）原生能力，由桌面管理层在 Phase 2 接入。</p>
+            <p>快速打开应用、网址、文件与文件夹需要 NSWorkspace（macOS）/ ShellExecute（Windows）原生能力，随业务模块在后续阶段接入。</p>
           </article>
         </section>
 
@@ -182,7 +142,6 @@
     </main>
   </div>
 
-  <div class="toast-stack" id="toast-stack"></div>
   <script src="js/app.js"></script>
 </body>
 </html>

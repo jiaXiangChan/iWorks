@@ -51,6 +51,11 @@ final class AppModel: ObservableObject {
 
     @Published private(set) var busy = false
 
+    // MARK: - 主窗口导航
+
+    /// 主窗口左侧导航滑轨的选中项（nil 时按「iWorks 监控」处理）。
+    @Published var selectedSection: SidebarSection? = .monitor
+
     private var host: PythonHost
     private var lifecycle = ServiceManager()
     private var monitorTask: Task<Void, Never>?
@@ -88,6 +93,20 @@ final class AppModel: ObservableObject {
     var workbenchURL: URL { host.baseURL }
     var usingExternalInstance: Bool { host.attached }
 
+    var appName: String {
+        (Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String)
+            ?? (Bundle.main.infoDictionary?["CFBundleName"] as? String)
+            ?? "Wayne OS Desktop"
+    }
+
+    var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+    }
+
+    var appBuild: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
+    }
+
     private var client: APIClient {
         APIClient(baseURL: host.baseURL, token: RuntimePaths.apiToken())
     }
@@ -98,6 +117,12 @@ final class AppModel: ObservableObject {
         await refreshPermissions()
         await start()
         loadLogFiles()
+        // 手动打开（非登录项）时直接进入主窗口；首次引导未完成时由引导窗口接管；
+        // 启动失败必须打开主窗口展示失败原因（SERVICE-010）。
+        let launchedAtLogin = AppDelegate.launchedAsLoginItem
+        if !showOnboarding && (!launchedAtLogin || state == .error) {
+            openMainWindow()
+        }
     }
 
     func start() async {
@@ -546,10 +571,15 @@ final class AppModel: ObservableObject {
         NSWorkspace.shared.open(RuntimePaths.appSupport)
     }
 
-    func openSettingsWindow() {
-        NSApp.activate(ignoringOtherApps: true)
-        if NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) { return }
-        NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
+    /// 打开 / 置前桌面端主窗口。
+    ///
+    /// SwiftUI 的 `openWindow` 只在视图层级可用，这里通过通知交给
+    /// `MenuBarExtra` 的标签视图执行，避免依赖在新系统上已失效的
+    /// `showSettingsWindow:` / `showPreferencesWindow:` 选择器。
+    func openMainWindow() {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .openMainWindowRequested, object: nil)
+        }
     }
 
     /// 退出路径（同步）：取消监控并回收子进程。
@@ -558,4 +588,9 @@ final class AppModel: ObservableObject {
         monitorTask = nil
         host.stop()
     }
+}
+
+extension Notification.Name {
+    /// 请求打开 / 置前桌面端主窗口。
+    static let openMainWindowRequested = Notification.Name("wayne.iworks.openMainWindow")
 }

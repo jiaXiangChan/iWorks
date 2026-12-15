@@ -379,6 +379,7 @@ struct OnboardingView: View {
         defer { finishing = false }
         if await model.completeOnboarding() {
             model.dismissOnboarding()
+            model.openMainWindow()
         } else {
             localError = model.lastError ?? "完成配置引导失败"
         }

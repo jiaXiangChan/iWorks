@@ -1,12 +1,9 @@
-/* Wayne OS Desktop —— 深空紫工作台壳层（浏览器只承载业务工作台，配置在桌面端软件）
+/* Wayne OS Desktop —— 浏览器工作台壳层（只承载业务工作台，配置与运行状态在桌面端软件）
    色板与「暗房里的星空」一致：靛紫 #3C3489 / 暖金 #EF9F27 / 雾紫 #908DA3 / 幽灵浅紫 #DCD8F0
    规则：只用变量取色，不在组件里写死十六进制，换主题时只改这一段。 */
 
 :root {
-  --bg: #0f0c19;
   --bg-deep: #0a0812;
-  --panel: #1a1529;
-  --panel-2: #211a33;
   --line: #2e2545;
   --line-soft: #241d38;
   --text: #ede9f7;
@@ -17,9 +14,6 @@
   --primary-soft: rgba(60, 52, 137, 0.32);
   --gold: #ef9f27;
   --ghost: #dcd8f0;
-  --ok: #4bb79c;
-  --warn: #ef9f27;
-  --danger: #e0665c;
   --radius: 14px;
   --radius-sm: 9px;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB",
@@ -128,29 +122,6 @@ body {
   background: var(--gold);
 }
 
-.rail-foot {
-  margin-top: auto;
-  display: flex; align-items: center; gap: 7px;
-  padding: 10px 11px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-sm);
-  background: rgba(15, 12, 25, 0.6);
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.rail-version { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: #6f6a83; }
-
-.dot {
-  width: 7px; height: 7px; border-radius: 50%;
-  background: #6f6a83;
-  flex: 0 0 auto;
-  box-shadow: 0 0 0 3px rgba(111, 106, 131, 0.16);
-}
-.dot.is-ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(75, 183, 156, 0.16); }
-.dot.is-warn { background: var(--warn); box-shadow: 0 0 0 3px rgba(239, 159, 39, 0.16); }
-.dot.is-bad { background: var(--danger); box-shadow: 0 0 0 3px rgba(224, 102, 92, 0.16); }
-
 /* ---------------------------------------------------------------- 主区 */
 
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -183,18 +154,6 @@ body {
 .topbar h1 { margin: 0; font-size: 21px; letter-spacing: 0.2px; font-weight: 600; }
 .sub { margin: 5px 0 0; color: var(--muted); font-size: 12px; letter-spacing: 0.2px; }
 
-.top-actions { display: flex; align-items: center; gap: 10px; }
-
-.pill {
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 7px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: rgba(26, 21, 41, 0.8);
-  font-size: 12px;
-  color: var(--text-dim);
-}
-
 .views { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 32px 44px; }
 .view { display: none; flex-direction: column; gap: 16px; max-width: 1120px; }
 .view.is-active { display: flex; }
@@ -210,8 +169,8 @@ body {
 }
 
 .card h3 { margin: 0 0 6px; font-size: 13.5px; font-weight: 600; letter-spacing: 0.2px; }
-.card-copy, .card p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.72; }
-.card-copy + .card-copy { margin-top: 6px; }
+.card p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.72; }
+.card code { font-family: var(--mono); font-size: 11.5px; color: var(--text-dim); }
 
 .card-notice {
   border-style: dashed;
@@ -229,9 +188,7 @@ body {
 .card-empty p { max-width: 620px; margin: 8px auto 0; }
 .hint { margin-top: 10px !important; color: #7c7691 !important; font-size: 11.5px !important; }
 
-.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-
-/* ---------------------------------------------------------------- 今日 hero */
+/* ---------------------------------------------------------------- 工作台首页 hero */
 
 .hero {
   display: flex; align-items: flex-end; justify-content: space-between; gap: 26px;
@@ -257,50 +214,6 @@ body {
 .hero h2 { margin: 8px 0 10px; font-size: 26px; font-weight: 600; letter-spacing: 0.4px; }
 .eyebrow { margin: 0; font-family: var(--mono); font-size: 11.5px; letter-spacing: 1.6px; color: var(--gold); text-transform: uppercase; }
 .hero-copy { margin: 0; max-width: 520px; font-size: 12.5px; line-height: 1.75; color: rgba(220, 216, 240, 0.72); position: relative; z-index: 1; }
-
-.hero-side {
-  display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
-  position: relative; z-index: 1; flex: 0 0 auto;
-}
-.hero-label { font-size: 11px; color: rgba(220, 216, 240, 0.6); letter-spacing: 1.2px; }
-.hero-value { font-size: 20px; font-weight: 600; letter-spacing: 0.3px; }
-.hero-meta { font-family: var(--mono); font-size: 11px; color: rgba(220, 216, 240, 0.58); }
-
-/* ---------------------------------------------------------------- 列表 / 键值 */
-
-.kv { margin: 10px 0 0; display: flex; flex-direction: column; gap: 9px; }
-.kv > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
-.kv dt { margin: 0; color: var(--muted); font-size: 12px; flex: 0 0 auto; }
-.kv dd { margin: 0; font-size: 12.5px; color: var(--text-dim); text-align: right; word-break: break-all; }
-.kv dd.mono, .mono { font-family: var(--mono); font-size: 11.5px; }
-
-.stack { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-
-.row {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 9px 11px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-sm);
-  background: rgba(15, 12, 25, 0.42);
-  font-size: 12px;
-}
-.row-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.row-name { color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row-meta { font-family: var(--mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
-
-.tag {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  font-size: 10.5px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.tag.is-ok { border-color: rgba(75, 183, 156, 0.4); color: #8fd8c6; }
-.tag.is-muted { border-color: var(--line); color: #7c7691; }
-.tag.is-warn { border-color: rgba(239, 159, 39, 0.42); color: #f2c07a; }
-.tag.is-bad { border-color: rgba(224, 102, 92, 0.45); color: #efa9a2; }
 
 /* ---------------------------------------------------------------- 按钮 */
 
@@ -328,47 +241,16 @@ body {
 }
 .btn-ghost:hover { background: rgba(220, 216, 240, 0.08); color: var(--ghost); }
 
-/* ---------------------------------------------------------------- Toast */
-
-.toast-stack {
-  position: fixed; right: 22px; bottom: 22px;
-  display: flex; flex-direction: column; gap: 8px;
-  z-index: 40;
-}
-
-.toast {
-  min-width: 220px; max-width: 380px;
-  padding: 11px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: rgba(33, 26, 51, 0.96);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
-  font-size: 12.5px;
-  color: var(--text-dim);
-  animation: toast-in 0.18s ease-out;
-}
-.toast.is-ok { border-color: rgba(75, 183, 156, 0.45); }
-.toast.is-bad { border-color: rgba(224, 102, 92, 0.5); color: #f0b6b1; }
-
-@keyframes toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-
 /* ---------------------------------------------------------------- 响应式 */
 
 @media (max-width: 1080px) {
   .app { grid-template-columns: 76px minmax(0, 1fr); }
-  .brand-text, .nav-item span, .rail-foot span:not(.dot) { display: none; }
+  .brand-text, .nav-item span { display: none; }
   .brand { justify-content: center; padding: 0; }
   .nav-item { justify-content: center; padding: 11px 0; }
-  .rail-foot { justify-content: center; padding: 9px 0; }
   .views { padding: 20px 22px 36px; }
   .topbar { padding: 18px 22px 16px; }
   .offline { margin: 14px 22px 0; }
-}
-
-@media (max-width: 720px) {
-  .hero { flex-direction: column; align-items: flex-start; gap: 18px; }
-  .hero-side { align-items: flex-start; }
-  .top-actions .btn-ghost { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
