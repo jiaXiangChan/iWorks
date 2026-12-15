@@ -28,12 +28,14 @@ const state = {
   tasks: [],
   sources: [],
   setup: null,
+  systemInfo: null,
   version: '—',
   view: 'today',
   online: false,
 };
 
 const SETUP_DISMISS_KEY = 'iworks.setup.banner.dismissed';
+const ONBOARDING_SNOOZE_KEY = 'iworks.onboarding.snoozed';
 
 /* ---------------------------------------------------------------- 基础工具 */
 
@@ -261,6 +263,7 @@ function renderSetup() {
     `第 ${setup.boot_count} 次启动`,
     `schema v${setup.schema_version}`,
     setup.init_completed_at ? `初始化于 ${esc(fmtTime(setup.init_completed_at))}` : '尚未完成初始化',
+    setup.onboarding?.completed ? '首次引导已完成' : '首次引导未完成',
   ].filter(Boolean).join(' · ');
 
   $('#check-list').innerHTML = items.length
@@ -460,26 +463,57 @@ function renderConfig(warnings) {
     : '<div class="row"><div class="row-main"><span class="row-name">尚未配置 Obsidian Vault</span></div>'
       + '<button class="tag" data-goto="data">去配置</button></div>';
 
-  renderPaths();
+  renderPaths(state.systemInfo?.paths || {});
 }
 
-function renderPaths() {
+/* ---------------------------------------------------------------- 系统信息（APP-007） */
+
+async function loadSystemInfo() {
+  try {
+    const data = await api('/api/system/info');
+    state.systemInfo = data;
+    renderSystemInfo(data);
+    renderPaths(data.paths || {});
+  } catch {
+    $('#sysinfo-list').innerHTML = '<div><dt>系统信息</dt><dd>读取失败</dd></div>';
+    $('#paths-list').innerHTML = '<div><dt>用户数据</dt><dd>读取失败</dd></div>';
+  }
+}
+
+function renderSystemInfo(info) {
+  const list = $('#sysinfo-list');
+  if (!list) return;
+  const platform = info.platform || {};
+  const runtime = info.runtime || {};
+  const app = info.app || {};
+  const systemName = platform.system === 'Darwin' ? 'macOS' : (platform.system || '—');
+  const systemVersion = platform.os_version || platform.release || '';
+  const arch = platform.machine || '—';
+
+  list.innerHTML = [
+    ['软件名称', esc(app.name || 'Wayne OS')],
+    ['版本号', `v${esc(app.version || '—')}`],
+    ['当前系统', `${esc(systemName)} ${esc(systemVersion)}（${esc(arch)}）`],
+    ['CPU 核心', esc(platform.cpu_count ?? '—')],
+    ['Python', esc(platform.python || '—')],
+    ['后端进程', `PID ${esc(runtime.pid ?? '—')} · <span class="mono">${esc(runtime.host || '127.0.0.1')}:${esc(runtime.port ?? '—')}</span>`],
+    ['数据版本', `schema v${esc(runtime.schema_version ?? '—')}`],
+    ['第三方依赖', '无（仅 Python 标准库）'],
+  ].map(([key, value]) => `<div><dt>${key}</dt><dd>${value}</dd></div>`).join('');
+}
+
+function renderPaths(paths) {
   const list = $('#paths-list');
   if (!list) return;
-  api('/api/system/info').then((data) => {
-    const paths = data.paths || {};
-    list.innerHTML = [
-      ['用户数据', paths.data_dir],
-      ['配置', paths.config_dir],
-      ['数据库', paths.database],
-      ['日志', paths.logs],
-      ['缓存', paths.cache],
-      ['备份', paths.backups],
-      ['前端资源', paths.frontend],
-    ].map(([key, value]) => `<div><dt>${key}</dt><dd class="mono">${esc(value)}</dd></div>`).join('');
-  }).catch(() => {
-    list.innerHTML = '<div><dt>用户数据</dt><dd>读取失败</dd></div>';
-  });
+  list.innerHTML = [
+    ['用户数据', paths.data_dir],
+    ['配置', paths.config_dir],
+    ['数据库', paths.database],
+    ['日志', paths.logs],
+    ['缓存', paths.cache],
+    ['备份', paths.backups],
+    ['前端资源', paths.frontend],
+  ].map(([key, value]) => `<div><dt>${key}</dt><dd class="mono">${esc(value ?? '—')}</dd></div>`).join('');
 }
 
 function taskTag(task) {
@@ -530,6 +564,269 @@ function renderReport(report) {
     ['结论', ok ? '<span class="tag is-ok">可用</span>' : `<span class="tag is-bad">${esc(report.error || '不可用')}</span>`],
   ];
   box.innerHTML = rows.map(([key, value]) => `<div><strong>${key}</strong>：${value}</div>`).join('');
+}
+
+/* ---------------------------------------------------------------- 首次配置引导（APP-006） */
+
+const ONBOARDING_STEPS = [
+  { eyebrow: '首次配置引导 · 1 / 3', title: '欢迎使用 Wayne OS', next: '下一步' },
+  { eyebrow: '首次配置引导 · 2 / 3', title: '配置 Obsidian Vault', next: '保存并继续' },
+  { eyebrow: '首次配置引导 · 3 / 3', title: '准备就绪', next: '完成并进入工作台' },
+];
+
+const ob = { step: 0, legacyReport: null };
+
+function openOnboarding(step = 0) {
+  ob.step = Math.max(0, Math.min(step, ONBOARDING_STEPS.length - 1));
+  ob.legacyReport = null;
+  $('#onboarding').hidden = false;
+  renderOnboarding();
+}
+
+function closeOnboarding() {
+  $('#onboarding').hidden = true;
+}
+
+function maybeOpenOnboarding() {
+  if (!state.setup) return;
+  const forced = new URLSearchParams(location.search).get('onboarding') === '1';
+  const completed = Boolean(state.setup.onboarding?.completed);
+  const snoozed = sessionStorage.getItem(ONBOARDING_SNOOZE_KEY) === '1';
+  if (forced || (!completed && !snoozed)) openOnboarding(0);
+}
+
+function renderOnboarding() {
+  const meta = ONBOARDING_STEPS[ob.step];
+  const setup = state.setup || {};
+  $('#ob-eyebrow').textContent = meta.eyebrow;
+  $('#ob-title').textContent = meta.title;
+  $('#ob-version').textContent = `v${state.version}`;
+  $('#ob-next').textContent = meta.next;
+  $('#ob-back').hidden = ob.step === 0;
+  $('#ob-skip').hidden = ob.step === 2;
+  $('#ob-steps').innerHTML = ONBOARDING_STEPS.map((_, index) => {
+    const cls = index < ob.step ? 'is-done' : index === ob.step ? 'is-current' : '';
+    return `<span class="${cls}"></span>`;
+  }).join('');
+
+  const body = $('#ob-body');
+  if (ob.step === 0) body.innerHTML = onboardingWelcomeHtml(setup);
+  else if (ob.step === 1) body.innerHTML = onboardingVaultHtml();
+  else body.innerHTML = onboardingFinishHtml(setup);
+}
+
+function onboardingWelcomeHtml(setup) {
+  const checks = setup.checks || { items: [], summary: {} };
+  const items = checks.items || [];
+  const summary = checks.summary || {};
+  const fails = items.filter((item) => item.status === 'fail');
+  const legacy = setup.legacy || {};
+  const source = legacy.source;
+
+  const checksHtml = items.length
+    ? items.map((item) => `
+      <div class="row">
+        <div class="row-main">
+          <span class="dot ${item.status === 'ok' ? 'is-ok' : item.status === 'warn' ? 'is-warn' : 'is-bad'}"></span>
+          <span class="row-name">${esc(item.label)}</span>
+          ${statusTag(item.status)}
+        </div>
+        <span class="check-detail">${esc(item.detail)}${item.hint ? `<em>${esc(item.hint)}</em>` : ''}</span>
+      </div>`).join('')
+    : '<p class="hint">自检结果为空</p>';
+
+  let legacyHtml;
+  if (source) {
+    const sections = (source.sections || []).filter((item) => item.exists).map((item) => item.label);
+    const report = ob.legacyReport;
+    if (report && report.applied) {
+      legacyHtml = `<p class="card-copy">已导入 ${(report.plan?.mapped || []).length} 项，原文件未被修改。</p>
+        ${(report.plan?.mapped || []).map((item) => `<div class="row">
+          <div class="row-main"><span class="row-name">${esc(item.label)}</span></div>
+          <span class="legacy-mapped">${esc(item.field)} = ${esc(shortValue(item.value))}${item.adjusted ? ` · <em class="legacy-adjust">${esc(item.adjusted)}</em>` : ''}</span>
+        </div>`).join('')}`;
+    } else {
+      legacyHtml = `<p class="card-copy">检测到旧版本配置 <span class="mono">${esc(source.config_file || '')}</span>${sections.length ? `，已有内容：${esc(sections.join('、'))}` : ''}。只映射 Vault 路径、端口与轮询间隔，<strong>不改原文件</strong>。</p>
+        <div class="field-row"><button class="btn btn-ghost" id="ob-import" type="button">导入旧配置</button></div>`;
+    }
+  } else {
+    legacyHtml = '<p class="card-copy">未发现旧版本配置，将从全新配置开始。</p>';
+  }
+
+  return `
+    <p>这是首次配置引导，共三步：确认运行环境与旧数据 → 指定 Obsidian Vault → 完成。</p>
+    <div class="wizard-summary">
+      <div><dt>软件版本</dt><dd>v${esc(setup.version || state.version)}</dd></div>
+      <div><dt>启动次数</dt><dd>第 ${esc(setup.boot_count ?? 1)} 次</dd></div>
+      <div><dt>初始化</dt><dd>${setup.init_completed_at ? '已完成' : '进行中'}</dd></div>
+    </div>
+    <div class="wizard-block">
+      <div class="wizard-block-head">
+        <strong>运行环境自检</strong>
+        <span class="tag ${checks.ok ? 'is-ok' : 'is-bad'}">${summary.ok || 0}/${summary.total || 0} 通过</span>
+      </div>
+      <div class="check-list">${checksHtml}</div>
+      ${fails.length ? '<p class="hint">失败项不阻断使用，可稍后在「设置 › 运行环境自检」重新检测。</p>' : ''}
+    </div>
+    <div class="wizard-block">
+      <div class="wizard-block-head">
+        <strong>旧版本配置</strong>
+        ${source ? '<span class="tag is-warn">检测到</span>' : '<span class="tag is-muted">未发现</span>'}
+      </div>
+      ${legacyHtml}
+    </div>`;
+}
+
+function onboardingVaultHtml() {
+  const current = state.config?.workspace?.vault_path || '';
+  return `
+    <p>指定 Obsidian Vault 的文件夹路径。Wayne OS 只读取该目录下的 Markdown 与素材，<strong>不会移动、改名或删除</strong>原始文件。</p>
+    <div class="wizard-block">
+      <div class="field-row">
+        <input id="ob-vault" type="text" placeholder="/Users/you/Documents/Obsidian Vault" value="${esc(current)}" autocomplete="off" spellcheck="false">
+        <button class="btn btn-ghost" id="ob-test" type="button">测试连接</button>
+      </div>
+      <div class="report" id="ob-report" hidden></div>
+    </div>
+    <p class="hint">暂时没有路径可点「稍后再说」关闭引导，稍后在「数字资产」页填写；路径保存前会先做有效性检测（DATA-008）。</p>`;
+}
+
+function onboardingFinishHtml(setup) {
+  const checks = setup.checks || {};
+  const workspace = state.config?.workspace || {};
+  const url = state.status?.url || location.origin;
+  const notice = setup.onboarding?.completed
+    ? `<p class="hint">重新打开的引导不会重置首次完成时间（${esc(setup.onboarding.completed_at || '—')}）。</p>`
+    : '';
+  return `
+    <p>必要配置已就绪，可以开始使用工作台。</p>
+    <div class="wizard-summary">
+      <div><dt>运行环境</dt><dd>${checks.ok ? '自检通过' : '有未通过项'}</dd></div>
+      <div><dt>Vault</dt><dd class="mono">${workspace.vault_path ? esc(shortValue(workspace.vault_path, 30)) : '尚未配置'}</dd></div>
+      <div><dt>访问地址</dt><dd class="mono">${esc(url)}</dd></div>
+    </div>
+    <div class="wizard-block">
+      <div class="wizard-block-head">
+        <strong>开机自启动</strong>
+        <span class="tag is-muted">默认关闭</span>
+      </div>
+      <p class="card-copy">按要求不默认开启。需要随系统登录自动启动时，在桌面端菜单栏图标 › 设置 › 权限 中打开「登录时自动启动」；浏览器无法申请该项授权（START-001…004）。</p>
+    </div>
+    ${notice}`;
+}
+
+function renderObReport(report) {
+  const box = $('#ob-report');
+  if (!box) return;
+  box.hidden = false;
+  if (!report) {
+    box.innerHTML = '<span style="color: var(--danger)">未返回探测结果</span>';
+    return;
+  }
+  const ok = report.exists && report.is_dir && report.readable;
+  const rows = [
+    ['路径', `<span class="mono">${esc(report.path)}</span>`],
+    ['存在 / 目录', `${report.exists ? '是' : '否'} / ${report.is_dir ? '是' : '否'}`],
+    ['读取 / 写入', `${report.readable ? '可读' : '不可读'} / ${report.writable ? '可写' : '只读'}`],
+    ['Markdown 文件', report.md_files == null ? '—' : `${report.md_files}${report.truncated ? '+' : ''} 篇`],
+    ['结论', ok ? '<span class="tag is-ok">可用</span>' : `<span class="tag is-bad">${esc(report.error || '不可用')}</span>`],
+  ];
+  box.innerHTML = rows.map(([key, value]) => `<div><strong>${key}</strong>：${value}</div>`).join('');
+}
+
+async function obTestVault() {
+  const path = ($('#ob-vault')?.value || '').trim();
+  if (!path) {
+    toast('请先填写 Vault 路径', 'bad');
+    return;
+  }
+  try {
+    const data = await api('/api/datasources/test', { method: 'POST', body: { path } });
+    renderObReport(data.report);
+  } catch (error) {
+    toast(error.message, 'bad');
+  }
+}
+
+async function obImportLegacy() {
+  const button = $('#ob-import');
+  if (button) button.disabled = true;
+  try {
+    const report = await api('/api/setup/import-legacy', { method: 'POST', body: {} });
+    if (!report.applied) {
+      toast(report.reason || '旧配置中没有可迁移字段', '');
+      return;
+    }
+    ob.legacyReport = report;
+    await Promise.all([loadConfig(), loadStatus(), loadSetup()]);
+    renderOnboarding();
+    toast(`已导入 ${(report.plan?.mapped || []).length} 项旧配置`, 'ok');
+  } catch (error) {
+    toast(error.message, 'bad');
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function onboardingNext() {
+  if (ob.step === 0) {
+    ob.step = 1;
+    renderOnboarding();
+    return;
+  }
+  if (ob.step === 1) {
+    const path = ($('#ob-vault')?.value || '').trim();
+    if (!path) {
+      toast('请填写 Vault 路径，或点「稍后再说」稍后配置', 'bad');
+      return;
+    }
+    const button = $('#ob-next');
+    button.disabled = true;
+    try {
+      const test = await api('/api/datasources/test', { method: 'POST', body: { path } });
+      renderObReport(test.report);
+      const report = test.report || {};
+      if (!(report.exists && report.is_dir && report.readable)) {
+        toast('路径未通过检测，请修正后再继续', 'bad');
+        return;
+      }
+      const saved = await api('/api/config', { method: 'PUT', body: { workspace: { vault_path: path } } });
+      state.config = saved.config;
+      renderConfig(saved.warnings || []);
+      ob.step = 2;
+      renderOnboarding();
+    } catch (error) {
+      toast(error.message, 'bad');
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
+  await finishOnboarding();
+}
+
+async function finishOnboarding() {
+  const button = $('#ob-next');
+  button.disabled = true;
+  try {
+    const data = await api('/api/setup/onboarding/complete', { method: 'POST', body: { source: 'web' } });
+    if (state.setup) state.setup.onboarding = data.onboarding;
+    sessionStorage.setItem(SETUP_DISMISS_KEY, '1');
+    sessionStorage.removeItem(ONBOARDING_SNOOZE_KEY);
+    if (new URLSearchParams(location.search).has('onboarding')) {
+      const url = new URL(location.href);
+      url.searchParams.delete('onboarding');
+      history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+    closeOnboarding();
+    renderSetup();
+    switchView('today');
+    toast('首次配置引导已完成', 'ok');
+  } catch (error) {
+    toast(error.message, 'bad');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 /* ---------------------------------------------------------------- 操作 */
@@ -629,12 +926,29 @@ function bindEvents() {
     $('#setup-banner').hidden = true;
   });
 
+  $('#ob-next').addEventListener('click', onboardingNext);
+  $('#ob-back').addEventListener('click', () => {
+    if (ob.step > 0) {
+      ob.step -= 1;
+      renderOnboarding();
+    }
+  });
+  $('#ob-skip').addEventListener('click', () => {
+    sessionStorage.setItem(ONBOARDING_SNOOZE_KEY, '1');
+    closeOnboarding();
+  });
+  $('#onboarding-reopen').addEventListener('click', () => openOnboarding(0));
+  $('#ob-body').addEventListener('click', (event) => {
+    if (event.target.closest('#ob-import')) obImportLegacy();
+    else if (event.target.closest('#ob-test')) obTestVault();
+  });
+
   window.addEventListener('hashchange', () => switchView(location.hash.replace('#', '')));
   window.addEventListener('online', () => loadStatus());
 }
 
 async function refreshAll() {
-  await Promise.all([loadHealth(), loadStatus(), loadConfig(), loadTasks(), loadSources(), loadSetup()]);
+  await Promise.all([loadHealth(), loadStatus(), loadConfig(), loadTasks(), loadSources(), loadSetup(), loadSystemInfo()]);
   schedulePolling();
   if (state.view === 'settings') await loadLogFiles();
 }
@@ -666,6 +980,7 @@ async function init() {
   switchView(VIEWS[location.hash.replace('#', '')] ? location.hash.replace('#', '') : 'today');
   await refreshAll();
   await loadLogFiles();
+  maybeOpenOnboarding();
 }
 
 document.addEventListener('DOMContentLoaded', init);

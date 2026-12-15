@@ -33,6 +33,7 @@ ROUTES: list[tuple[str, str, Handler]] = [
     ("GET", "api/setup", handlers.get_setup),
     ("POST", "api/setup/checks", handlers.rerun_checks),
     ("POST", "api/setup/import-legacy", handlers.import_legacy),
+    ("POST", "api/setup/onboarding/complete", handlers.complete_onboarding),
 ]
 
 

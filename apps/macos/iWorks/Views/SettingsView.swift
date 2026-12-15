@@ -1,3 +1,4 @@
+import Darwin
 import SwiftUI
 
 /// 设置窗口（PRD 5.1–5.7）。
@@ -39,13 +40,25 @@ private struct BasicSettings: View {
         Form {
             Section("启动") {
                 Toggle("登录时自动启动", isOn: Binding(
-                    get: { model.startupState == .enabled },
+                    get: { model.startupState == .enabled || model.startupState == .requiresApproval },
                     set: { model.setLaunchAtLogin($0) }
                 ))
                 InfoRow(label: "登录项状态", value: model.startupState.title)
+                InfoRow(label: "授权状态", value: model.startupState == .enabled ? "已授权" : model.startupState.title)
                 Text(model.startupState.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let failure = model.startupError {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("自启动设置失败")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.red)
+                        Text(failure)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                    }
+                }
                 Button("打开系统登录项设置") { StartupManager.openSystemSettings() }
             }
 
@@ -213,6 +226,16 @@ private struct PermissionSettings: View {
         Form {
             Section("登录项") {
                 InfoRow(label: "自启动", value: model.startupState.title)
+                InfoRow(
+                    label: "授权状态",
+                    value: model.startupState == .enabled ? "已授权" : model.startupState.title
+                )
+                if let failure = model.startupError {
+                    Text("失败原因：\(failure)")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                }
                 HStack {
                     Button("打开系统设置") { StartupManager.openSystemSettings() }
                     Spacer()
@@ -310,11 +333,31 @@ private struct AboutSettings: View {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
     }
 
+    private var appName: String {
+        (Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String)
+            ?? (Bundle.main.infoDictionary?["CFBundleName"] as? String)
+            ?? "Wayne OS Desktop"
+    }
+
+    /// 当前系统版本（去掉系统返回的本地化前缀，保留版本与构建号）。
+    private var systemVersion: String {
+        let text = ProcessInfo.processInfo.operatingSystemVersionString
+        return text.replacingOccurrences(of: "Version ", with: "")
+    }
+
+    private var architecture: String {
+        var size = 0
+        guard sysctlbyname("hw.machine", nil, &size, nil, 0) == 0, size > 0 else { return "—" }
+        var buffer = [CChar](repeating: 0, count: size)
+        guard sysctlbyname("hw.machine", &buffer, &size, nil, 0) == 0 else { return "—" }
+        return String(cString: buffer)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Wayne OS Desktop")
+                    Text(appName)
                         .font(.title2.bold())
                     Text("版本 \(version) · 构建 \(build)")
                         .font(.caption)
@@ -327,13 +370,29 @@ private struct AboutSettings: View {
                 Divider()
 
                 Group {
+                    InfoRow(label: "软件名称", value: appName)
+                    InfoRow(label: "版本号", value: "\(version)（\(build)）", mono: true)
+                    InfoRow(label: "当前系统", value: "macOS \(systemVersion) · \(architecture)")
                     InfoRow(label: "Bundle ID", value: Bundle.main.bundleIdentifier ?? "—", mono: true)
+                    InfoRow(label: "后端版本", value: model.systemInfo?.app.version ?? "—", mono: true)
+                    InfoRow(label: "Python", value: model.systemInfo?.platform.python ?? RuntimePaths.pythonExecutable?.path ?? "未找到", mono: true)
+                }
+
+                Divider()
+
+                Group {
                     InfoRow(label: "数据目录", value: RuntimePaths.appSupport.path, mono: true)
                     InfoRow(label: "后端目录", value: RuntimePaths.backendRoot?.path ?? "未找到", mono: true)
                     InfoRow(label: "后端入口", value: RuntimePaths.backendEntry?.path ?? "未找到", mono: true)
-                    InfoRow(label: "Python", value: RuntimePaths.pythonExecutable?.path ?? "未找到", mono: true)
                     InfoRow(label: "前端资源", value: RuntimePaths.frontendDirectory?.path ?? "未找到", mono: true)
-                    InfoRow(label: "后端版本", value: model.systemInfo?.app.version ?? "—", mono: true)
+                }
+
+                Divider()
+
+                Group {
+                    InfoRow(label: "第三方依赖", value: "无（仅 Python 标准库 + macOS 系统框架）")
+                    InfoRow(label: "更新检查", value: "未接入更新源（本版本不包含在线更新）")
+                    InfoRow(label: "开源许可", value: "见仓库 LICENSE")
                 }
 
                 Divider()
@@ -341,7 +400,7 @@ private struct AboutSettings: View {
                 Text("需求基线：docs/PRD.md · 技术架构：docs/TAS.md · 接口：docs/API.md")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                Text("本版本只做桌面化底座：进程托管、自启动、托盘、配置、日志、异常恢复。工作台业务模块按 Phase 逐步迁移，未迁移处显示真实空状态。")
+                Text("桌面管理层已就绪：进程托管、自启动、托盘、配置、日志、异常恢复与首次配置引导。工作台业务模块按 Phase 逐步迁移，未迁移处显示真实空状态。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

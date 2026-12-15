@@ -27,7 +27,7 @@
 | 方法 | 路径 | 用途 | 关键字段 |
 |---|---|---|---|
 | GET | `/api/health` | 健康检查 | `status` `version` `pid` `uptime_seconds` |
-| GET | `/api/system/info` | 系统与路径信息 | `platform` `runtime` `paths` |
+| GET | `/api/system/info` | 系统与路径信息 | `app` `platform`（含 `os_version` `cpu_count`）`runtime` `paths` |
 | GET | `/api/config` | 读取配置 | `config` `warnings` `updated_at` |
 | PUT | `/api/config` | 局部更新配置（深合并） | `changed` `warnings` `requires_restart` |
 | POST | `/api/config/export` | 备份当前配置 | `path` `exported_at` |
@@ -41,9 +41,10 @@
 | GET | `/api/task-runs` | 任务执行历史 | `runs` |
 | GET | `/api/logs/files` | 日志文件列表 | `files` `directory` |
 | GET | `/api/logs?name=&lines=` | 日志尾部 | `lines` `truncated` |
-| GET | `/api/setup` | 首次启动状态 + 环境自检 + 旧配置扫描 | `first_run` `boot_count` `checks` `legacy` `migrations` |
+| GET | `/api/setup` | 首次启动状态 + 环境自检 + 旧配置扫描 + 引导状态 | `first_run` `boot_count` `onboarding` `checks` `legacy` `migrations` |
 | POST | `/api/setup/checks` | 重跑运行环境自检（8 项） | `checks` |
 | POST | `/api/setup/import-legacy` | 导入旧版本配置；无源 404 / 校验失败 422 | `applied` `changed` `plan` `requires_restart` |
+| POST | `/api/setup/onboarding/complete` | 首次配置引导完成（幂等） | `onboarding.completed` `completed_at` `source` |
 
 ## 状态枚举
 

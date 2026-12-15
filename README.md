@@ -6,7 +6,7 @@
 - **目标平台**：macOS 13+ / Windows（TAS 3.1 / 3.2）
 - **核心模式**：Native Desktop Manager + Local Backend Service + Browser Access
 - **需求基线**：`docs/PRD.md`、`docs/TAS.md`、`docs/API.md`
-- **当前阶段**：Phase 1 后端标准化 + Phase 2 macOS 管理层（可运行骨架）
+- **当前阶段**：Phase 1 后端标准化 + Phase 2 macOS 管理层（PRD 4.1 运行环境与首次引导、4.2 自启动、4.3 服务管理已落地）
 
 ---
 
@@ -23,7 +23,11 @@
 | 优雅退出、重启约定（退出码 75）、端口冲突提示（退出码 2） | ✅ |
 | Token 鉴权、Host/Origin 校验、目录穿越防护 | ✅ |
 | 浏览器工作台壳层（9 个模块导航 + 数据管理 + 设置 + 日志） | ✅ |
+| 首次启动初始化 / 8 项运行环境自检 / 旧版本配置只读扫描与映射导入 | ✅（PRD 4.1 APP-003/004/005） |
+| 首次配置引导（三步向导：环境与旧数据 → Vault 实测 → 完成） | ✅（APP-006） |
+| 版本与系统信息（软件版本 / 当前系统 / Python / 数据目录） | ✅（APP-007） |
 | macOS 管理层：菜单栏、自启动、进程托管、异常恢复、权限、设置窗口 | ✅ 构建通过 |
+| macOS 自启动失败原因、端口冲突与启动失败详情 | ✅（START-006 / SERVICE-008/009/010） |
 | Windows 管理层（.NET 10 + WinUI 3） | 🧱 骨架，未在 Windows 编译 |
 | 原有业务模块（简报 / 资产 / 摄影 / 学习 / 日历 / 提醒） | ⏳ Phase 4 迁移，界面显示真实空状态 |
 
@@ -71,7 +75,7 @@ iWorks/
 ├── frontend/                  # index.html + css/app.css + js/app.js
 ├── shared/
 │   ├── api-contracts/         # 接口契约说明
-│   └── schemas/               # JSON Schema：配置、服务状态、任务
+│   └── schemas/               # JSON Schema：配置、服务状态、任务、初始化
 ├── packaging/                 # macOS DMG / Windows EXE 打包资源（Phase 5）
 └── docs/                      # PRD / TAS / API / 开发记录（本地，不入库）
 ```
@@ -101,7 +105,8 @@ python3 backend/main.py --port 8899 --data-dir /tmp/iworks-dev --log-level DEBUG
 ### 2. 打开工作台
 
 浏览器访问 `http://127.0.0.1:8787/`。
-「数据管理」可改 Vault 路径、轮询间隔、端口；「设置」可看服务状态与日志。
+「数据管理」可改 Vault 路径、轮询间隔、端口；「设置」可看系统信息、服务状态与日志。
+首次打开会弹出三步「首次配置引导」（`?onboarding=1` 可随时重新打开）。
 
 ### 3. 构建 macOS 管理层
 
@@ -131,7 +136,7 @@ open .build/Build/Products/Debug/iWorks.app
 | 项 | 位置 / 约定 |
 |---|---|
 | 用户数据 | `~/Library/Application Support/WayneOS/{config,database,logs,cache,backups}` |
-| SQLite | `database/iworks.sqlite`（配置、任务记录；schema 版本 1） |
+| SQLite | `database/iworks.sqlite`（配置、任务记录、迁移留痕；schema 版本 2） |
 | 日志 | `logs/backend.log`（JSON Lines，5MB × 3 轮转）、`logs/launcher.log`（子进程输出） |
 | Token | `config/api-token`（0600，原生层读取；前端拿不到） |
 | 网络 | 仅监听 `127.0.0.1`；校验 Host / Origin；拒绝 `"null"` Origin |

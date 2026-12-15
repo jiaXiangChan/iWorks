@@ -49,6 +49,17 @@ enum StartupManager {
         }
     }
 
+    /// START-006：把注册/注销失败翻译成「原因 + 处理办法」，界面直接展示，不吞错。
+    ///
+    /// 不猜测 SMAppService 错误码语义（不同系统版本会变），保留系统原始描述与
+    /// domain/code 便于排查，再补一条通用修复建议。
+    static func describeFailure(_ error: Error) -> String {
+        let ns = error as NSError
+        let raw = ns.localizedDescription
+        let code = "\(ns.domain) \(ns.code)"
+        return "\(raw)（\(code)）。请确认应用已放入「应用程序」文件夹并完成签名；也可在「系统设置 › 通用 › 登录项」中手动添加。"
+    }
+
     static func openSystemSettings() {
         let urls = [
             "x-apple.systempreferences:com.apple.LoginItems-Settings.extension",

@@ -256,6 +256,12 @@ class Application:
         """首次启动 / 自检 / 旧配置状态快照（GET /api/setup）。"""
         return setup_module.setup_state(self, include_legacy=include_legacy)
 
+    def complete_onboarding(self, *, source: str = "web") -> dict:
+        """首次配置引导完成（APP-006）。幂等，完成后写 meta 并留日志。"""
+        state = setup_module.complete_onboarding(self.db, source=source)
+        self.logger.info("onboarding completed", extra={"onboarding": state})
+        return state
+
     # ------------------------------------------------------------ 服务控制
     def request_restart(self, *, reason: str) -> None:
         self.exit_code = self.RESTART_EXIT_CODE

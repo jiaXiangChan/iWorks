@@ -172,6 +172,30 @@ def mark_initialized(db: Any) -> str:
     return now
 
 
+def onboarding_state(db: Any) -> dict[str, Any]:
+    """APP-006：首次配置引导完成状态（存 meta，跨重启保留）。"""
+    return {
+        "completed": db.meta_get("onboarding_completed_at") is not None,
+        "completed_at": db.meta_get("onboarding_completed_at"),
+        "completed_version": db.meta_get("onboarding_completed_version"),
+        "source": db.meta_get("onboarding_source"),
+    }
+
+
+def complete_onboarding(db: Any, *, source: str = "web") -> dict[str, Any]:
+    """标记首次配置引导完成。幂等：重复调用保留第一次的完成时间，只刷新来源。"""
+    now = _now()
+    existing = db.meta_get("onboarding_completed_at")
+    pairs = {
+        "onboarding_completed_version": APP_VERSION,
+        "onboarding_source": source,
+    }
+    if not existing:
+        pairs["onboarding_completed_at"] = now
+    db.meta_set_many(pairs)
+    return onboarding_state(db)
+
+
 # ---------------------------------------------------------------- APP-004 环境自检
 
 
@@ -758,6 +782,7 @@ def setup_state(app: "Application", *, include_legacy: bool = True) -> dict[str,
         "boot_count": app.boot.get("boot_count", 0),
         "last_boot_at": meta.get("last_boot_at"),
         "schema_version": app.db.schema_version(),
+        "onboarding": onboarding_state(app.db),
         "checks": app.checks,
         "migrations": app.db.recent_migrations(10),
     }
@@ -773,7 +798,9 @@ __all__ = [
     "LEGACY_KEY_MAP",
     "MIN_PYTHON",
     "apply_legacy",
+    "complete_onboarding",
     "mark_initialized",
+    "onboarding_state",
     "plan_legacy_import",
     "read_legacy_settings",
     "record_boot",

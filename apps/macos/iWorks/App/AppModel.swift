@@ -24,6 +24,8 @@ final class AppModel: ObservableObject {
 
     // MARK: - 权限
     @Published private(set) var startupState: LaunchAtLoginState = .unavailable
+    /// START-006：最近一次开启/关闭自启动失败的原因（成功后清空）。
+    @Published private(set) var startupError: String?
     @Published private(set) var calendarPermission: CalendarManager.Permission = .unknown
     @Published private(set) var notificationStatus = "未申请"
 
@@ -332,10 +334,16 @@ final class AppModel: ObservableObject {
             launcherSettings.launchAtLogin = enabled
             RuntimePaths.saveLauncherSettings(launcherSettings)
             startupState = StartupManager.state
+            startupError = nil
             lastError = nil
+            serviceMessage = startupState == .requiresApproval
+                ? "登录项已注册，等待系统确认"
+                : (enabled ? "已开启登录时自动启动" : "已关闭登录时自动启动")
         } catch {
+            let reason = StartupManager.describeFailure(error)
             startupState = StartupManager.state
-            lastError = "无法\(enabled ? "开启" : "关闭")自启动：\(error.localizedDescription)"
+            startupError = reason
+            lastError = "无法\(enabled ? "开启" : "关闭")自启动：\(reason)"
         }
     }
 

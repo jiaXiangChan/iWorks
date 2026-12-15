@@ -18,6 +18,7 @@ final class PythonHost {
         case portInUse(Int)
         case launchFailed(String)
         case healthTimeout(seconds: Int)
+        case alreadyStarting
 
         var errorDescription: String? {
             switch self {
@@ -31,6 +32,8 @@ final class PythonHost {
                 return "后端启动失败：\(message)"
             case .healthTimeout(let seconds):
                 return "后端在 \(seconds) 秒内未就绪，请查看日志 backend.log。"
+            case .alreadyStarting:
+                return "服务正在启动中，已忽略重复启动请求（SERVICE-008）。"
             }
         }
     }
@@ -40,6 +43,10 @@ final class PythonHost {
     private(set) var attached = false
     private var logHandle: FileHandle?
     private var terminationObserver: NSObjectProtocol?
+    /// SERVICE-008：同一时刻只允许一次 start 在飞，避免并发调用拉起两个进程。
+    private var starting = false
+    /// 本次启动开始时 launcher.log 的字节位置，失败时只读本次追加的内容。
+    private var launchLogOffset: UInt64 = 0
 
     init(port: Int) {
         self.port = port
@@ -69,6 +76,10 @@ final class PythonHost {
     // MARK: - 生命周期
 
     func start() async throws {
+        guard !starting else { throw HostError.alreadyStarting }
+        starting = true
+        defer { starting = false }
+
         if attached {
             if await healthClient.health() { return }
             attached = false
@@ -164,12 +175,62 @@ final class PythonHost {
         while Date() < deadline {
             if Task.isCancelled { throw CancellationError() }
             if let running = process, !running.isRunning {
-                throw HostError.launchFailed("后端进程已退出，请查看 logs/backend.log")
+                let code = running.terminationStatus
+                if let detail = recentFailureDetail() {
+                    throw HostError.launchFailed("后端进程已退出（退出码 \(code)）：\(detail)")
+                }
+                throw HostError.launchFailed("后端进程已退出（退出码 \(code)），请查看 logs/backend.log")
             }
             if await healthClient.health() { return }
             try await Task.sleep(nanoseconds: 400_000_000)
         }
         throw HostError.healthTimeout(seconds: seconds)
+    }
+
+    // MARK: - 失败原因（SERVICE-010）
+
+    /// 后端异常退出时找一条可读原因：优先 backend.log 最近一条 ERROR/FATAL 记录，
+    /// 其次 launcher.log 本次启动追加的最后一行（例如 Python traceback 尾行）。
+    private func recentFailureDetail() -> String? {
+        let logURL = RuntimePaths.logsDirectory.appendingPathComponent("backend.log")
+        for line in tailLines(of: logURL).reversed() {
+            guard let data = line.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let level = object["level"] as? String,
+                  ["ERROR", "FATAL", "CRITICAL"].contains(level.uppercased()) else { continue }
+            let body = (object["message"] as? String) ?? (object["error"] as? String) ?? ""
+            if !body.isEmpty {
+                let event = object["event"] as? String
+                return String(((event.map { "\($0)：" } ?? "") + body).prefix(240))
+            }
+        }
+        if let last = appendedLauncherTail().last(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+            return String(last.prefix(240))
+        }
+        return nil
+    }
+
+    private func tailLines(of url: URL, maxBytes: Int = 24_576) -> [String] {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        let start = size > UInt64(maxBytes) ? size - UInt64(maxBytes) : 0
+        try? handle.seek(toOffset: start)
+        let data = (try? handle.readToEnd()) ?? Data()
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
+    }
+
+    /// 只读本次启动之后追加到 launcher.log 的内容，避免上一轮残留误导。
+    private func appendedLauncherTail(maxBytes: Int = 8_192) -> [String] {
+        guard let handle = try? FileHandle(forReadingFrom: RuntimePaths.launcherLogFile) else { return [] }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        guard size > launchLogOffset else { return [] }
+        let window = UInt64(maxBytes)
+        let start = size > window ? max(launchLogOffset, size - window) : launchLogOffset
+        try? handle.seek(toOffset: start)
+        let data = (try? handle.readToEnd()) ?? Data()
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
     }
 
     private func isPortFree(_ port: Int) -> Bool {
@@ -200,6 +261,7 @@ final class PythonHost {
         }
         let handle = try FileHandle(forWritingTo: url)
         handle.seekToEndOfFile()
+        launchLogOffset = handle.offsetInFile
         logHandle = handle
         return handle
     }

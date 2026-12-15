@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://iworks.local/schemas/setup.schema.json",
   "title": "首次启动状态（GET /api/setup 的响应）",
-  "description": "PRD APP-003 首次启动初始化 / APP-004 运行环境自检 / APP-005 旧版本配置检测。",
+  "description": "PRD APP-003 首次启动初始化 / APP-004 运行环境自检 / APP-005 旧版本配置检测 / APP-006 首次配置引导。",
   "type": "object",
-  "required": ["version", "first_run", "boot_count", "schema_version", "checks", "migrations", "legacy"],
+  "required": ["version", "first_run", "boot_count", "schema_version", "onboarding", "checks", "migrations", "legacy"],
   "properties": {
     "version": { "type": "string" },
     "first_run": {
@@ -21,6 +21,7 @@
     "boot_count": { "type": "integer", "minimum": 1 },
     "last_boot_at": { "type": ["string", "null"], "format": "date-time" },
     "schema_version": { "type": "integer", "minimum": 1 },
+    "onboarding": { "$ref": "#/$defs/onboarding" },
     "checks": { "$ref": "#/$defs/checks" },
     "legacy": { "$ref": "#/$defs/legacy" },
     "migrations": {
@@ -41,6 +42,18 @@
   },
   "additionalProperties": true,
   "$defs": {
+    "onboarding": {
+      "type": "object",
+      "description": "APP-006 首次配置引导：完成标记写入 meta，跨重启保留；重复完成保留首次时间",
+      "required": ["completed"],
+      "properties": {
+        "completed": { "type": "boolean" },
+        "completed_at": { "type": ["string", "null"], "format": "date-time" },
+        "completed_version": { "type": ["string", "null"] },
+        "source": { "type": ["string", "null"], "description": "完成入口来源，如 web / cli" }
+      },
+      "additionalProperties": true
+    },
     "checks": {
       "type": "object",
       "required": ["ok", "checked_at", "summary", "items"],

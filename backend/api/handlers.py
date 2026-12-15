@@ -44,6 +44,15 @@ def health(app: "Application", request: ApiRequest, params: dict[str, str]) -> A
     )
 
 
+def _os_version() -> str:
+    """人类可读的系统版本：macOS 优先取 mac_ver（如 14.5），其余回落内核版本。"""
+    if platform.system() == "Darwin":
+        mac = platform.mac_ver()[0]
+        if mac:
+            return mac
+    return platform.release()
+
+
 def system_info(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
     return ApiResponse.json(
         {
@@ -51,9 +60,12 @@ def system_info(app: "Application", request: ApiRequest, params: dict[str, str])
             "platform": {
                 "system": platform.system(),
                 "release": platform.release(),
+                "os_version": _os_version(),
+                "platform": platform.platform(),
                 "machine": platform.machine(),
                 "python": sys.version.split()[0],
                 "python_executable": sys.executable,
+                "cpu_count": os.cpu_count(),
             },
             "runtime": {
                 "pid": os.getpid(),
@@ -350,4 +362,12 @@ def import_legacy(app: "Application", request: ApiRequest, params: dict[str, str
     except ValueError as exc:
         raise ApiError(422, "legacy_invalid", str(exc)) from exc
     return ApiResponse.json(report)
+
+
+def complete_onboarding(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    """标记首次配置引导完成（PRD APP-006）。幂等；source 只用于记录入口来源。"""
+    body = request.json()
+    source = str(body.get("source") or "web").strip()[:32] or "web"
+    state = app.complete_onboarding(source=source)
+    return ApiResponse.json({"onboarding": state})
 
