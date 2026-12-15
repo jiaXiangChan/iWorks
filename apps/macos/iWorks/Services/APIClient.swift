@@ -90,6 +90,20 @@ struct APIClient {
         try await send("/api/setup/import-legacy", method: "POST", body: Data("{}".utf8))
     }
 
+    /// 标记首次配置引导完成（PRD APP-006）；入口来自桌面端软件。
+    func completeOnboarding(source: String) async throws -> OnboardingState {
+        let payload = try JSONEncoder().encode(["source": source])
+        let envelope: OnboardingEnvelope = try await send(
+            "/api/setup/onboarding/complete", method: "POST", body: payload
+        )
+        return envelope.onboarding
+    }
+
+    /// 导出配置备份（CONFIG-004）：返回备份文件落盘路径。
+    func exportConfig() async throws -> ConfigBackupResult {
+        try await send("/api/config/export", method: "POST", body: Data("{}".utf8))
+    }
+
 
     // MARK: - 内部
 
@@ -126,7 +140,11 @@ struct APIClient {
         }
         guard (200..<300).contains(http.statusCode) else {
             if let envelope = try? JSONDecoder().decode(APIErrorEnvelope.self, from: data) {
-                throw ClientError.server(envelope.error.message)
+                let details = (envelope.error.details?.errors ?? []).map(\.message)
+                let message = details.isEmpty
+                    ? envelope.error.message
+                    : "\(envelope.error.message)：\(details.joined(separator: "；"))"
+                throw ClientError.server(message)
             }
             throw ClientError.server("请求失败（HTTP \(http.statusCode)）")
         }
@@ -143,8 +161,18 @@ struct APIClient {
 
 private struct APIErrorEnvelope: Decodable {
     struct Inner: Decodable {
+        struct ErrorItem: Decodable {
+            let field: String?
+            let message: String
+        }
+
+        struct Details: Decodable {
+            let errors: [ErrorItem]?
+        }
+
         let code: String
         let message: String
+        let details: Details?
     }
 
     let error: Inner

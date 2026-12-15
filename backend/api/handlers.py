@@ -367,7 +367,7 @@ def import_legacy(app: "Application", request: ApiRequest, params: dict[str, str
 def complete_onboarding(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
     """标记首次配置引导完成（PRD APP-006）。幂等；source 只用于记录入口来源。"""
     body = request.json()
-    source = str(body.get("source") or "web").strip()[:32] or "web"
+    source = str(body.get("source") or "app").strip()[:32] or "app"
     state = app.complete_onboarding(source=source)
     return ApiResponse.json({"onboarding": state})
 

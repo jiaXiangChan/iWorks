@@ -26,6 +26,8 @@ struct SystemInfo: Decodable {
         let system: String
         let machine: String
         let python: String
+        let osVersion: String?
+        let cpuCount: Int?
     }
 
     struct RuntimeInfo: Decodable {
@@ -58,8 +60,14 @@ struct AppConfig: Decodable {
         let materialDir: String
     }
 
+    struct Polling: Decodable {
+        let vaultPollSeconds: Int
+        let autoRefreshSeconds: Int
+    }
+
     let service: Service
     let workspace: Workspace
+    let polling: Polling
 }
 
 struct ConfigWarning: Decodable, Identifiable {
@@ -89,8 +97,14 @@ struct ConfigPatch: Encodable {
         var materialDir: String? = nil
     }
 
+    struct Polling: Encodable {
+        var vaultPollSeconds: Int? = nil
+        var autoRefreshSeconds: Int? = nil
+    }
+
     var service: Service? = nil
     var workspace: Workspace? = nil
+    var polling: Polling? = nil
 }
 
 // MARK: - 数据源
@@ -187,6 +201,22 @@ struct MigrationRecord: Decodable, Identifiable {
     var id: String { "\(kind)-\(appliedAt)-\(source)" }
 }
 
+struct OnboardingState: Decodable {
+    let completed: Bool
+    let completedAt: String?
+    let completedVersion: String?
+    let source: String?
+}
+
+struct OnboardingEnvelope: Decodable {
+    let onboarding: OnboardingState
+}
+
+struct ConfigBackupResult: Decodable {
+    let path: String
+    let exportedAt: String?
+}
+
 struct SetupSnapshot: Decodable {
     let version: String
     let firstRun: Bool
@@ -195,6 +225,7 @@ struct SetupSnapshot: Decodable {
     let bootCount: Int
     let lastBootAt: String?
     let schemaVersion: Int
+    let onboarding: OnboardingState?
     let checks: SetupChecks
     let migrations: [MigrationRecord]
     let legacy: LegacyScan

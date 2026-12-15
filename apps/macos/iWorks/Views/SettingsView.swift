@@ -88,6 +88,9 @@ private struct BasicSettings: View {
                 Text("关闭窗口不会退出软件：菜单栏与后台服务继续运行（TRAY-008）。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Text("配置、首次配置引导、系统信息与日志统一在桌面端软件完成；浏览器只承载工作台业务页面。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             if let error = model.lastError {
@@ -175,8 +178,8 @@ private struct DataSettings: View {
                 TextField("Vault 路径", text: $model.vaultPath)
                     .font(.system(.body, design: .monospaced))
                 HStack {
-                    Button("保存路径") { Task { await model.saveVaultPath() } }
                     Button("测试连接") { Task { await model.testDataSource() } }
+                    Button("保存路径") { Task { await model.saveVaultPath() } }
                     Spacer()
                 }
                 if let report = model.dataSourceReport {
@@ -185,16 +188,55 @@ private struct DataSettings: View {
                     InfoRow(label: "Markdown", value: report.mdFiles.map { "\($0)\(report.truncated ? "+" : "") 篇" } ?? "—")
                     InfoRow(label: "结论", value: report.isUsable ? "可用" : (report.error ?? "不可用"))
                 }
-            }
-
-            Section("其他数据源") {
-                InfoRow(label: "笔记目录", value: model.config?.workspace.notesDir.isEmpty == false ? (model.config?.workspace.notesDir ?? "—") : "未配置")
-                InfoRow(label: "文案目录", value: model.config?.workspace.contentDir.isEmpty == false ? (model.config?.workspace.contentDir ?? "—") : "未配置")
-                InfoRow(label: "灵感目录", value: model.config?.workspace.inspirationDir.isEmpty == false ? (model.config?.workspace.inspirationDir ?? "—") : "未配置")
-                InfoRow(label: "素材目录", value: model.config?.workspace.materialDir.isEmpty == false ? (model.config?.workspace.materialDir ?? "—") : "未配置")
-                Text("完整目录配置请在浏览器工作台的「数据管理」中编辑。")
+                Text("只读写用户选择的目录，不移动、不复制、不删除原始笔记；通过检测后才建议保存（DATA-008）。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            Section("工作区目录") {
+                TextField("笔记目录", text: $model.notesDir)
+                TextField("文案目录", text: $model.contentDir)
+                TextField("灵感目录", text: $model.inspirationDir)
+                TextField("素材目录", text: $model.materialDir)
+                Text("留空表示尚未配置；目录暂时不可访问只提示告警，不阻断保存。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("轮询与刷新") {
+                HStack {
+                    Text("Vault 轮询间隔（秒）")
+                    Spacer()
+                    TextField("", value: $model.vaultPollSeconds, format: .number)
+                        .frame(width: 90)
+                        .multilineTextAlignment(.trailing)
+                }
+                HStack {
+                    Text("页面自动刷新（秒）")
+                    Spacer()
+                    TextField("", value: $model.autoRefreshSeconds, format: .number)
+                        .frame(width: 90)
+                        .multilineTextAlignment(.trailing)
+                }
+                HStack {
+                    Button("保存配置") { Task { await model.saveWorkspaceConfig() } }
+                        .disabled(!model.state.isActive)
+                    Button("重新读取") { Task { await model.loadConfig() } }
+                        .disabled(!model.state.isActive)
+                    Spacer()
+                }
+                Text("保存后立即写入本地配置；服务端口在「基础」页修改并自动重启服务（CONFIG-002/003）。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let notice = model.configNotice {
+                Section("配置结果") {
+                    Text(notice)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
             }
 
             if !model.configWarnings.isEmpty {
@@ -207,8 +249,33 @@ private struct DataSettings: View {
                 }
             }
 
-            Section("数据边界") {
-                Text("只读写用户选择的目录，不移动、不复制、不删除原始笔记；Obsidian Vault 仍是内容真相源（TAS 7.1）。")
+            if let error = model.lastError {
+                Section("最近错误") {
+                    Text(error)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                }
+            }
+
+            Section("配置备份与数据目录") {
+                HStack {
+                    Button("导出配置备份") { Task { await model.exportConfigBackup() } }
+                        .disabled(!model.state.isActive)
+                    Button("打开数据目录") { model.openDataDirectory() }
+                    Spacer()
+                }
+                let paths = model.systemInfo?.paths ?? [:]
+                InfoRow(label: "用户数据", value: paths["data_dir"] ?? "—", mono: true)
+                InfoRow(label: "配置", value: paths["config_dir"] ?? "—", mono: true)
+                InfoRow(label: "数据库", value: paths["database"] ?? "—", mono: true)
+                InfoRow(label: "日志", value: paths["logs"] ?? "—", mono: true)
+                InfoRow(label: "缓存", value: paths["cache"] ?? "—", mono: true)
+                InfoRow(label: "备份", value: paths["backups"] ?? "—", mono: true)
+                InfoRow(label: "前端资源", value: paths["frontend"] ?? "—", mono: true)
+            }
+
+            Section("操作边界") {
+                Text("所有配置、首次配置引导、系统信息与日志都在桌面端软件中完成；浏览器只作为工作台展示业务页面（TAS 2.1）。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -373,6 +440,8 @@ private struct AboutSettings: View {
                     InfoRow(label: "软件名称", value: appName)
                     InfoRow(label: "版本号", value: "\(version)（\(build)）", mono: true)
                     InfoRow(label: "当前系统", value: "macOS \(systemVersion) · \(architecture)")
+                    InfoRow(label: "后端平台", value: backendPlatform, mono: true)
+                    InfoRow(label: "CPU 核心", value: model.systemInfo?.platform.cpuCount.map(String.init) ?? "—")
                     InfoRow(label: "Bundle ID", value: Bundle.main.bundleIdentifier ?? "—", mono: true)
                     InfoRow(label: "后端版本", value: model.systemInfo?.app.version ?? "—", mono: true)
                     InfoRow(label: "Python", value: model.systemInfo?.platform.python ?? RuntimePaths.pythonExecutable?.path ?? "未找到", mono: true)
@@ -400,13 +469,19 @@ private struct AboutSettings: View {
                 Text("需求基线：docs/PRD.md · 技术架构：docs/TAS.md · 接口：docs/API.md")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                Text("桌面管理层已就绪：进程托管、自启动、托盘、配置、日志、异常恢复与首次配置引导。工作台业务模块按 Phase 逐步迁移，未迁移处显示真实空状态。")
+                Text("桌面管理层已就绪：进程托管、自启动、托盘、配置、日志、异常恢复与首次配置引导。工作台业务模块按 Phase 逐步迁移，未迁移处显示真实空状态；配置全部在软件中完成。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var backendPlatform: String {
+        guard let info = model.systemInfo else { return "—" }
+        let osVersion = info.platform.osVersion ?? info.platform.machine
+        return "\(info.platform.system) \(osVersion) · \(info.platform.machine)"
     }
 }
 
@@ -419,6 +494,25 @@ private struct SetupSettings: View {
 
     var body: some View {
         Form {
+            Section("首次配置引导（APP-006）") {
+                InfoRow(
+                    label: "引导状态",
+                    value: model.setup?.onboarding?.completed == true ? "已完成" : "未完成"
+                )
+                if let onboarding = model.setup?.onboarding, onboarding.completed {
+                    InfoRow(label: "完成时间", value: onboarding.completedAt ?? "—", mono: true)
+                    InfoRow(label: "完成来源", value: onboarding.source ?? "—", mono: true)
+                }
+                HStack {
+                    Button("打开首次配置引导") { model.presentOnboarding() }
+                        .disabled(!canAct)
+                    Spacer()
+                }
+                Text("首次启动且引导未完成时，桌面端会自动弹出三步引导窗口；引导、配置与系统信息只在软件里交互，浏览器只承载工作台（APP-006）。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("首次启动") {
                 InfoRow(
                     label: "状态",

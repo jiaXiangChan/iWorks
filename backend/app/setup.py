@@ -182,7 +182,7 @@ def onboarding_state(db: Any) -> dict[str, Any]:
     }
 
 
-def complete_onboarding(db: Any, *, source: str = "web") -> dict[str, Any]:
+def complete_onboarding(db: Any, *, source: str = "app") -> dict[str, Any]:
     """标记首次配置引导完成。幂等：重复调用保留第一次的完成时间，只刷新来源。"""
     now = _now()
     existing = db.meta_get("onboarding_completed_at")

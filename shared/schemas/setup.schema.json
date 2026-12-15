@@ -50,7 +50,7 @@
         "completed": { "type": "boolean" },
         "completed_at": { "type": ["string", "null"], "format": "date-time" },
         "completed_version": { "type": ["string", "null"] },
-        "source": { "type": ["string", "null"], "description": "完成入口来源，如 web / cli" }
+        "source": { "type": ["string", "null"], "description": "完成入口来源，如 macos / windows / app / cli（默认 app）" }
       },
       "additionalProperties": true
     },

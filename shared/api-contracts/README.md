@@ -44,7 +44,7 @@
 | GET | `/api/setup` | 首次启动状态 + 环境自检 + 旧配置扫描 + 引导状态 | `first_run` `boot_count` `onboarding` `checks` `legacy` `migrations` |
 | POST | `/api/setup/checks` | 重跑运行环境自检（8 项） | `checks` |
 | POST | `/api/setup/import-legacy` | 导入旧版本配置；无源 404 / 校验失败 422 | `applied` `changed` `plan` `requires_restart` |
-| POST | `/api/setup/onboarding/complete` | 首次配置引导完成（幂等） | `onboarding.completed` `completed_at` `source` |
+| POST | `/api/setup/onboarding/complete` | 首次配置引导完成（幂等；桌面端调用，默认来源 app） | `onboarding.completed` `completed_at` `source` |
 
 ## 状态枚举
 

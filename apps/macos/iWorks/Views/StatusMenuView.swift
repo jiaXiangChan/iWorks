@@ -27,6 +27,11 @@ struct StatusMenuView: View {
             Text("最近错误：\(error)")
         }
 
+        if model.setup?.onboarding?.completed == false {
+            Button("首次配置引导…") { model.presentOnboarding() }
+                .disabled(!model.state.isActive)
+        }
+
         Divider()
 
         Button("查看日志") { model.openLogDirectory() }

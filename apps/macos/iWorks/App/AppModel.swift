@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 
 /// 桌面管理层的状态中枢（TAS 2.1 第一层 / PRD 4.2–4.5、4.10、5.x）。
 ///
@@ -20,6 +21,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var configWarnings: [ConfigWarning] = []
     @Published private(set) var dataSourceReport: DataSourceReport?
     @Published var vaultPath: String = ""
+    @Published var notesDir: String = ""
+    @Published var contentDir: String = ""
+    @Published var inspirationDir: String = ""
+    @Published var materialDir: String = ""
+    @Published var vaultPollSeconds: Int = 30
+    @Published var autoRefreshSeconds: Int = 60
     @Published var port: Int
 
     // MARK: - 权限
@@ -38,6 +45,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var setup: SetupSnapshot?
     @Published private(set) var checks: SetupChecks?
     @Published private(set) var legacyImport: LegacyImportResult?
+    @Published private(set) var configNotice: String?
+    @Published private(set) var showOnboarding = false
     @Published private(set) var setupBusy = false
 
     @Published private(set) var busy = false
@@ -48,6 +57,8 @@ final class AppModel: ObservableObject {
     private var userStopped = false
     private var transition = false
     private var launcherSettings: RuntimePaths.LauncherSettings
+    private var onboardingWindow: NSWindow?
+    private var onboardingAutoShown = false
 
     init() {
         let settings = RuntimePaths.loadLauncherSettings()
@@ -227,13 +238,25 @@ final class AppModel: ObservableObject {
         guard host.isRunning else { return }
         do {
             let envelope = try await client.config()
-            config = envelope.config
-            configWarnings = envelope.warnings ?? []
-            vaultPath = envelope.config.workspace.vaultPath
+            applyConfig(envelope)
             try await alignPort(with: envelope.config.service.port)
         } catch {
             lastError = error.localizedDescription
         }
+    }
+
+    private func applyConfig(_ envelope: ConfigEnvelope) {
+        config = envelope.config
+        configWarnings = envelope.warnings ?? []
+        let workspace = envelope.config.workspace
+        vaultPath = workspace.vaultPath
+        notesDir = workspace.notesDir
+        contentDir = workspace.contentDir
+        inspirationDir = workspace.inspirationDir
+        materialDir = workspace.materialDir
+        let polling = envelope.config.polling
+        vaultPollSeconds = polling.vaultPollSeconds
+        autoRefreshSeconds = polling.autoRefreshSeconds
     }
 
     /// 启动参数里的端口是「管理层事实」，后端配置里的端口是「持久化事实」。
@@ -244,29 +267,87 @@ final class AppModel: ObservableObject {
         config = envelope.config
     }
 
-    func saveVaultPath() async {
-        let value = vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+    @discardableResult
+    func saveVaultPath(_ value: String? = nil) async -> Bool {
+        let path = (value ?? vaultPath).trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            let envelope = try await client.updateConfig(ConfigPatch(workspace: .init(vaultPath: value)))
-            config = envelope.config
-            configWarnings = envelope.warnings ?? []
-            vaultPath = envelope.config.workspace.vaultPath
+            let envelope = try await client.updateConfig(ConfigPatch(workspace: .init(vaultPath: path)))
+            applyConfig(envelope)
+            configNotice = nil
             serviceMessage = "Vault 路径已保存"
             lastError = nil
+            return true
         } catch {
+            configNotice = nil
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    func testDataSource(_ value: String? = nil) async -> DataSourceReport? {
+        let path = (value ?? vaultPath).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty else {
+            lastError = "请先填写 Vault 路径"
+            return nil
+        }
+        do {
+            let report = try await client.testDataSource(path: path)
+            dataSourceReport = report
+            lastError = nil
+            return report
+        } catch {
+            lastError = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// 保存工作区目录与轮询配置（浏览器只作工作台，配置统一在桌面端软件完成）。
+    func saveWorkspaceConfig() async {
+        guard host.isRunning else {
+            lastError = "服务未运行，暂不能保存配置"
+            return
+        }
+        let patch = ConfigPatch(
+            workspace: .init(
+                vaultPath: vaultPath.trimmingCharacters(in: .whitespacesAndNewlines),
+                notesDir: notesDir.trimmingCharacters(in: .whitespacesAndNewlines),
+                contentDir: contentDir.trimmingCharacters(in: .whitespacesAndNewlines),
+                inspirationDir: inspirationDir.trimmingCharacters(in: .whitespacesAndNewlines),
+                materialDir: materialDir.trimmingCharacters(in: .whitespacesAndNewlines)
+            ),
+            polling: .init(
+                vaultPollSeconds: vaultPollSeconds,
+                autoRefreshSeconds: autoRefreshSeconds
+            )
+        )
+        do {
+            let envelope = try await client.updateConfig(patch)
+            applyConfig(envelope)
+            let restart = envelope.requiresRestart ?? []
+            let notice = restart.isEmpty
+                ? "配置已保存"
+                : "配置已保存；\(restart.joined(separator: "、")) 需重启服务生效"
+            configNotice = notice
+            serviceMessage = notice
+            lastError = nil
+        } catch {
+            configNotice = nil
             lastError = error.localizedDescription
         }
     }
 
-    func testDataSource() async {
-        let value = vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty else {
-            lastError = "请先填写 Vault 路径"
+    func exportConfigBackup() async {
+        guard host.isRunning else {
+            lastError = "服务未运行，暂不能导出配置"
             return
         }
         do {
-            dataSourceReport = try await client.testDataSource(path: value)
+            let result = try await client.exportConfig()
+            configNotice = "配置备份已写入 \(result.path)"
+            lastError = nil
         } catch {
+            configNotice = nil
             lastError = error.localizedDescription
         }
     }
@@ -283,8 +364,68 @@ final class AppModel: ObservableObject {
             let snapshot = try await client.setup()
             setup = snapshot
             checks = snapshot.checks
+            if snapshot.onboarding?.completed == false, !onboardingAutoShown {
+                onboardingAutoShown = true
+                presentOnboarding()
+            }
         } catch {
             lastError = error.localizedDescription
+        }
+    }
+
+    // MARK: - 首次配置引导（APP-006，桌面端承载）
+
+    /// 打开桌面端三步配置引导窗口；首次启动未完成时自动弹出，也可从设置/菜单栏重开。
+    func presentOnboarding() {
+        guard modelReadyForSetup else { return }
+        showOnboarding = true
+        if let window = onboardingWindow, window.isVisible {
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        onboardingWindow?.close()
+        onboardingWindow = nil
+
+        let controller = NSHostingController(rootView: OnboardingView(model: self))
+        let window = NSWindow(contentViewController: controller)
+        window.title = "Wayne OS 首次配置引导"
+        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.isReleasedWhenClosed = false
+        window.setContentSize(NSSize(width: 720, height: 640))
+        window.minSize = NSSize(width: 640, height: 540)
+        window.center()
+        onboardingWindow = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// 「稍后再说」或完成后收起引导窗口；不写完成标记。
+    func dismissOnboarding() {
+        showOnboarding = false
+        onboardingWindow?.orderOut(nil)
+    }
+
+    private var modelReadyForSetup: Bool {
+        host.isRunning || state.isActive || state.isBusy
+    }
+
+    /// 标记首次配置引导完成（source = macos）；后端幂等，保留首次完成时间。
+    @discardableResult
+    func completeOnboarding() async -> Bool {
+        guard host.isRunning else {
+            lastError = "服务未运行，暂不能完成配置引导"
+            return false
+        }
+        do {
+            _ = try await client.completeOnboarding(source: "macos")
+            await loadSetup()
+            lastError = nil
+            serviceMessage = "首次配置引导已完成"
+            return true
+        } catch {
+            lastError = error.localizedDescription
+            return false
         }
     }
 
@@ -311,6 +452,7 @@ final class AppModel: ObservableObject {
             legacyImport = result
             if result.applied {
                 serviceMessage = "已导入旧配置 \(result.plan?.mapped.count ?? 0) 项"
+                configNotice = "已导入旧配置 \(result.plan?.mapped.count ?? 0) 项"
                 await loadConfig()
             } else {
                 serviceMessage = result.reason ?? "旧配置中没有可迁移字段"
