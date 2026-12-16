@@ -44,6 +44,27 @@ ROUTES: list[tuple[str, str, Handler]] = [
     ("GET", "api/assets/{asset_id}/note", handlers.asset_note_get),
     ("PUT", "api/assets/{asset_id}/note", handlers.asset_note_put),
     ("POST", "api/assets/{asset_id}/open", handlers.asset_open),
+    # 启动器：静态路径必须排在 {app_id} / {launcher_id} 动态路径之前
+    ("GET", "api/launchers", handlers.launchers_list),
+    ("POST", "api/launchers", handlers.launchers_create),
+    ("PUT", "api/launchers", handlers.launchers_bulk),
+    ("POST", "api/launcher-apps/fetch-icon", handlers.launcher_app_fetch_icon),
+    ("POST", "api/launcher-apps", handlers.launcher_apps_create),
+    ("PUT", "api/launcher-apps/{app_id}", handlers.launcher_app_update),
+    ("DELETE", "api/launcher-apps/{app_id}", handlers.launcher_app_delete),
+    ("POST", "api/launcher-apps/{app_id}/launch", handlers.launcher_app_launch),
+    ("GET", "api/launchers/{launcher_id}", handlers.launcher_get),
+    ("PUT", "api/launchers/{launcher_id}", handlers.launcher_update),
+    ("DELETE", "api/launchers/{launcher_id}", handlers.launcher_delete),
+    ("POST", "api/launchers/{launcher_id}/launch", handlers.launcher_launch),
+    ("POST", "api/launchers/{launcher_id}/items/{index}/launch", handlers.launcher_item_launch),
+    # 系统日历：读者接口 + 桌面端代理长轮询 / 回传 / 快照
+    ("GET", "api/calendar/events", handlers.calendar_events),
+    ("POST", "api/calendar/sync", handlers.calendar_sync),
+    ("POST", "api/calendar/events", handlers.calendar_create_event),
+    ("GET", "api/calendar/agent/next", handlers.calendar_agent_next),
+    ("POST", "api/calendar/agent/result", handlers.calendar_agent_result),
+    ("POST", "api/calendar/snapshot", handlers.calendar_snapshot),
 ]
 
 

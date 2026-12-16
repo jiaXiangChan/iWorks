@@ -59,6 +59,7 @@ final class AppModel: ObservableObject {
     private var host: PythonHost
     private var lifecycle = ServiceManager()
     private var monitorTask: Task<Void, Never>?
+    private var calendarAgent = CalendarAgent()
     private var userStopped = false
     private var transition = false
     private var launcherSettings: RuntimePaths.LauncherSettings
@@ -132,6 +133,7 @@ final class AppModel: ObservableObject {
         state = .starting
         serviceMessage = "正在启动服务…"
         lastError = nil
+        calendarAgent.stop()
         defer {
             busy = false
             transition = false
@@ -150,11 +152,14 @@ final class AppModel: ObservableObject {
             await loadConfig()
             await loadSetup()
             startMonitoring()
+            // 系统日历代理：服务就绪后开始长轮询命令并按间隔自动同步日程快照
+            calendarAgent.start(client: client)
         } catch {
             lifecycle.recordFailure()
             state = .error
             serviceMessage = "启动失败"
             lastError = error.localizedDescription
+            calendarAgent.stop()
             startMonitoring()
         }
     }
@@ -163,6 +168,7 @@ final class AppModel: ObservableObject {
         guard !busy else { return }
         transition = true
         userStopped = true
+        calendarAgent.stop()
         let attached = host.attached
         host.stop()
         status = nil
@@ -177,6 +183,7 @@ final class AppModel: ObservableObject {
         userStopped = false
         state = .restarting
         serviceMessage = "正在重启服务…"
+        calendarAgent.stop()
         host.stop()
         transition = false
         await start()
@@ -586,6 +593,7 @@ final class AppModel: ObservableObject {
     func shutdownSynchronously() {
         monitorTask?.cancel()
         monitorTask = nil
+        calendarAgent.stop()
         host.stop()
     }
 }

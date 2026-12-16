@@ -141,10 +141,37 @@
 
         <!-- 启动器 -->
         <section class="view" data-page="launcher">
-          <article class="card card-empty">
-            <h3>启动器即将上线</h3>
-            <p>这里将帮助你快速打开常用应用、网址、文件与文件夹。</p>
-          </article>
+          <div class="launcher-page">
+            <div class="assets-head launcher-head">
+              <div class="assets-intro">
+                <p class="assets-kicker">LAUNCHER</p>
+                <p class="assets-desc">常用应用、网址、文件和文件夹收在一处，点磁贴即可启动；应用按分类分板块，板块可收起。</p>
+                <div class="scan-row">
+                  <span id="launcher-count">正在读取…</span>
+                </div>
+              </div>
+              <div class="stat-block">
+                <div class="st-label">应用</div>
+                <div class="st-value" id="launcher-app-count">—</div>
+                <div class="st-muted">应用库</div>
+              </div>
+              <div class="stat-block">
+                <div class="st-label">分类</div>
+                <div class="st-value" id="launcher-cat-count">—</div>
+                <div class="st-muted">分类板块</div>
+              </div>
+            </div>
+
+            <div class="launcher-toolbar">
+              <button class="btn" id="btn-new-app" type="button">＋ 新增应用</button>
+              <button class="btn btn-ghost" id="btn-manage-launcher" type="button">管理分类与启动器</button>
+              <button class="btn btn-ghost" id="btn-fold-all" type="button">全部收起</button>
+            </div>
+
+            <div class="launcher-cards" id="launcher-cards">
+              <div class="launcher-empty"><p>正在加载…</p></div>
+            </div>
+          </div>
         </section>
 
         <!-- 内容中心 -->
@@ -165,10 +192,50 @@
 
         <!-- 日历 -->
         <section class="view" data-page="calendar">
-          <article class="card card-empty">
-            <h3>日历即将上线</h3>
-            <p>关联日历后，你可以在这里查看近期安排。</p>
-          </article>
+          <div class="calendar-page">
+            <div class="assets-head cal-head">
+              <div class="assets-intro">
+                <p class="assets-kicker">CALENDAR</p>
+                <p class="assets-desc">月视图浏览已同步的系统日程，点选日期查看当天安排；同步与新建事件由桌面端软件写入系统日历，浏览器只做展示。</p>
+                <div class="scan-row">
+                  <span class="scan-dot is-idle" id="cal-dot"></span>
+                  <span id="cal-status">正在读取日程…</span>
+                </div>
+              </div>
+              <div class="stat-block">
+                <div class="st-label">日程</div>
+                <div class="st-value" id="cal-total">—</div>
+                <div class="st-muted">已缓存日程</div>
+              </div>
+              <div class="stat-block">
+                <div class="st-label">今日</div>
+                <div class="st-value" id="cal-today">—</div>
+                <div class="st-muted">今天日程</div>
+              </div>
+            </div>
+
+            <div class="cal-toolbar">
+              <div class="cal-nav">
+                <button class="btn btn-ghost btn-xs" id="cal-prev" type="button" title="上个月">‹</button>
+                <button class="btn btn-ghost btn-xs" id="cal-today" type="button">今天</button>
+                <button class="btn btn-ghost btn-xs" id="cal-next" type="button" title="下个月">›</button>
+              </div>
+              <h2 class="cal-title" id="cal-title">—</h2>
+              <div class="cal-spacer"></div>
+              <button class="btn" id="cal-new-event" type="button">＋ 新建事件</button>
+              <button class="btn btn-ghost" id="cal-sync" type="button">同步日程</button>
+            </div>
+
+            <div class="calendar-grid" id="calendar-grid"></div>
+
+            <section class="card calendar-detail">
+              <div class="cal-detail-head">
+                <h3 id="detail-title">—</h3>
+                <span class="cal-detail-count" id="detail-count"></span>
+              </div>
+              <div class="cal-events" id="cal-events"></div>
+            </section>
+          </div>
         </section>
 
         <!-- 学习中心 -->
@@ -190,10 +257,148 @@
     </main>
   </div>
 
+  <!-- 启动器：新增 / 编辑应用 -->
+  <div class="theme-mask" id="app-modal" hidden>
+    <div class="modal-body" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <h3 id="modal-title">新增应用</h3>
+        <button class="modal-x" id="modal-close" type="button" title="关闭">✕</button>
+      </div>
+      <div class="form-row">
+        <label for="na-type">类型</label>
+        <select class="input" id="na-type">
+          <option value="url">网址</option>
+          <option value="app">应用</option>
+          <option value="folder">文件夹</option>
+          <option value="file">文件</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="na-value">链接 / 路径</label>
+        <input class="input" id="na-value" type="text" placeholder="https://… 或 /Applications/… 或 /Users/…" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="form-row">
+        <label for="na-label">显示名称</label>
+        <input class="input" id="na-label" type="text" placeholder="留空则显示链接或路径" maxlength="60" autocomplete="off">
+      </div>
+      <div class="form-row">
+        <label for="na-cat">所属分类</label>
+        <select class="input" id="na-cat">
+          <option value="">未分类</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label>图标</label>
+        <div class="app-icon-row">
+          <button class="app-icon-preview" id="na-icon-preview" type="button" title="点击清除自定义图标，恢复按类型自动">自动</button>
+          <div class="app-icon-controls">
+            <select class="input" id="na-icon-builtin">
+              <option value="">按类型自动</option>
+            </select>
+            <div class="app-icon-actions">
+              <button class="btn btn-ghost btn-xs" id="btn-na-fetch" type="button">抓取站点图标</button>
+              <button class="btn btn-ghost btn-xs" id="btn-na-upload" type="button">上传图标</button>
+              <input type="file" id="na-icon-file" accept="image/png,image/jpeg,image/svg+xml" hidden>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span class="modal-hint">抓取图标仅支持网址类型；上传支持 SVG / PNG / JPG（≤200KB）</span>
+        <button class="btn btn-ghost" id="btn-modal-cancel" type="button">取消</button>
+        <button class="btn" id="btn-modal-save" type="button">加入应用库</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 启动器：管理分类与启动器组 -->
+  <div class="theme-mask" id="manage-modal" hidden>
+    <div class="modal-body modal-wide" role="dialog" aria-modal="true" aria-labelledby="manage-title">
+      <div class="modal-head">
+        <h3 id="manage-title">管理分类与启动器</h3>
+        <button class="modal-x" id="btn-manage-close" type="button" title="关闭">✕</button>
+      </div>
+      <div class="manage-body">
+        <section class="manage-section">
+          <div class="manage-section-head">
+            <div>
+              <h4>分类</h4>
+              <p>每个应用只能属于一个分类；分类显示为启动器页的板块，未归类的应用放在「未分类」板块。</p>
+            </div>
+            <button class="btn btn-ghost btn-xs" id="sc-lc-addcat" type="button">＋ 添加分类</button>
+          </div>
+          <div class="manage-list" id="manage-cats"></div>
+        </section>
+        <section class="manage-section">
+          <div class="manage-section-head">
+            <div>
+              <h4>启动器组</h4>
+              <p>把多个应用组成一个「一键启动」组合，适合固定的工作流（如开始写作）。</p>
+            </div>
+            <button class="btn btn-ghost btn-xs" id="sc-lc-additem" type="button">＋ 添加启动器组</button>
+          </div>
+          <div class="manage-list" id="manage-items"></div>
+        </section>
+      </div>
+      <div class="modal-foot">
+        <span class="modal-hint" id="manage-tip"></span>
+        <button class="btn btn-ghost" id="btn-manage-cancel" type="button">取消</button>
+        <button class="btn" id="btn-manage-save" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 日历：新建事件 -->
+  <div class="theme-mask" id="cal-event-mask" hidden>
+    <div class="modal-body" role="dialog" aria-modal="true" aria-labelledby="cev-heading">
+      <div class="modal-head">
+        <h3 id="cev-heading">新建事件</h3>
+        <button class="modal-x" id="btn-cal-ev-close" type="button" title="关闭">✕</button>
+      </div>
+      <div class="form-row">
+        <label for="cev-title">标题</label>
+        <input class="input" id="cev-title" type="text" placeholder="事件标题" maxlength="200" autocomplete="off">
+      </div>
+      <div class="form-row form-row-2">
+        <div>
+          <label for="cev-start">开始时间</label>
+          <input class="input" id="cev-start" type="datetime-local">
+        </div>
+        <div>
+          <label for="cev-end">结束时间</label>
+          <input class="input" id="cev-end" type="datetime-local">
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="cev-calendar">写入日历</label>
+        <input class="input" id="cev-calendar" type="text" placeholder="留空使用默认写入日历" maxlength="80" autocomplete="off">
+      </div>
+      <div class="form-row">
+        <label for="cev-notes">备注</label>
+        <textarea class="input" id="cev-notes" rows="3" placeholder="可选，最多 2000 字" maxlength="2000"></textarea>
+      </div>
+      <div class="form-row form-row-check">
+        <label class="check-line">
+          <input type="checkbox" id="cev-allday">
+          <span>全天事件</span>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <span class="modal-hint">事件直接写入系统日历，桌面端软件需在运行中</span>
+        <button class="btn btn-ghost" id="btn-cev-cancel" type="button">取消</button>
+        <button class="btn" id="btn-cev-save" type="button">创建</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
   <script src="js/vendor/marked.min.js"></script>
   <script src="js/vendor/purify.min.js"></script>
   <script src="js/api.js"></script>
   <script src="js/assets.js"></script>
+  <script src="js/launcher.js"></script>
+  <script src="js/calendar.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

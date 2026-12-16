@@ -21,6 +21,8 @@
 | 结构化日志 + 按大小轮转 + 日志查询接口 | ✅ |
 | 任务注册表 + 调度器（维护任务、Obsidian 索引任务真实执行，其余业务任务登记为「未迁移」） | ✅ |
 | 数字资产（资产中心）：Obsidian Vault 扫描 / 增量轮询 / 分类规则热重载 / Markdown 预览 / 本地备注 | ✅ 从原项目迁入 |
+| 启动器：应用池 / 分类板块（可收起）/ 启动器组一键启动 / 站点图标抓取与上传 | ✅ 从原项目迁入（应用调用仅 macOS；分类与启动器组在浏览器管理） |
+| 日历：月视图 / 当日日程详情 / 同步日程 / 新建事件（仅创建） | ✅ 从原项目迁入（EventKit 由 macOS 桌面端代理执行） |
 | 优雅退出、重启约定（退出码 75）、端口冲突提示（退出码 2） | ✅ |
 | Token 鉴权、Host/Origin 校验、目录穿越防护 | ✅ |
 | 浏览器工作台壳层（8 个业务模块导航，只承载业务工作台） | ✅ |
@@ -31,7 +33,7 @@
 | macOS 管理层：菜单栏、自启动、进程托管、异常恢复、权限、原生主窗口（侧边滑轨 + 工作区） | ✅ 构建通过 |
 | macOS 自启动失败原因、端口冲突与启动失败详情 | ✅（START-006 / SERVICE-008/009/010） |
 | Windows 管理层（.NET 10 + WinUI 3） | 🧱 骨架，未在 Windows 编译 |
-| 原有业务模块（简报 / 启动器 / 内容 / 摄影 / 学习 / 日历 / 提醒） | ⏳ Phase 4 迁移，界面显示真实空状态 |
+| 原有业务模块（简报 / 内容 / 摄影 / 学习 / 提醒） | ⏳ Phase 4 迁移，界面显示真实空状态 |
 
 **验收口径**：未迁移的模块只显示「尚未迁移」和原因，不摆占位数据、不伪造接口结果。
 
@@ -53,6 +55,7 @@ macOS Native（Swift / SwiftUI / AppKit）      Windows Native（C# / WinUI 3）
 ```
 
 - 原生层**只做系统集成**，不重写业务（TAS 2.1）。
+- 系统日历（EventKit）属于系统能力：后端不引入 PyObjC，桌面端原生代理长轮询领取命令并回传日程快照，浏览器只读后端缓存。
 - 后端是 macOS 与 Windows 的共享核心，不能各写一套。
 - 前端保留 HTML/CSS/JS，不强制上框架；排版工作台仍属 Web 层。
 - SQLite 只存运行配置/状态/任务记录，**不取代 Obsidian 作为内容真相源**（TAS 3.5）。
@@ -69,12 +72,12 @@ iWorks/
 ├── backend/
 │   ├── app/                   # 配置、路径、数据库、日志、安全、应用装配
 │   ├── api/                   # HTTP 传输、路由表、接口实现
-│   ├── services/              # 业务服务（已迁入数字资产：yaml_lite / asset_rules / assets）
+│   ├── services/              # 业务服务（已迁入：数字资产 yaml_lite / asset_rules / assets；启动器 launcher；日历 calendar；jsonstore）
 │   ├── scheduler/             # 任务注册表 + 调度器
 │   ├── config/default.json    # 默认配置（唯一默认值来源）
 │   ├── data/                  # 空占位；运行数据在用户目录
 │   └── main.py                # 统一启动入口
-├── frontend/                  # index.html + css/app.css + js/{app,api,assets}.js + vendor/（marked / DOMPurify）
+├── frontend/                  # index.html + css/app.css + js/{app,api,assets,launcher,calendar}.js + vendor/（marked / DOMPurify）
 ├── shared/
 │   ├── api-contracts/         # 接口契约说明
 │   └── schemas/               # JSON Schema：配置、服务状态、任务、初始化
@@ -119,6 +122,19 @@ python3 backend/main.py --port 8899 --data-dir /tmp/iworks-dev --log-level DEBUG
 分类规则在 `<数据目录>/config/asset_rules.yaml`（可手改，下一轮轮询自动重新分类），备注存 `<数据目录>/notes/`，
 索引缓存存 `<数据目录>/cache/assets/`，全程只读 Vault、不写回任何文件。
 
+启动器与日历页（同批迁入）：
+
+- **启动器**：应用按分类标签分板块展示（板块可收起，折叠状态记在浏览器本地），点磁贴启动应用 / 打开链接或文件；
+  「＋ 新增应用」维护应用池（类型 / 链接或路径 / 显示名称 / 所属分类 / 图标，网址可抓取站点图标，也可上传 SVG / PNG / JPG），
+  「管理分类与启动器」维护分类标签（一个应用只能属于一个分类）与启动器组（一键启动整组）；
+  数据存 `<数据目录>/launcher/launchers.json` 与 `icons.json`。应用 / 文件 / 文件夹调用由后端 `open` 执行，仅 macOS 可用。
+- **日历**：月视图 + 选中日日程详情，数据读后端缓存 `<数据目录>/calendar/calendar.json`；
+  「同步日程 / 新建事件」经后端命令队列由桌面端原生代理用 EventKit 执行（需要 Wayne OS Desktop 在运行并已授予日历权限），
+  桌面端启动后立即同步一次，并按 `tasks.calendar_sync.interval_seconds`（默认 1800 秒）周期同步；
+  同步范围由配置 `calendar.start_date / end_date / forward_days` 决定，`calendar.names` 按日历名过滤，`calendar.write_calendar` 指定写入日历（留空用系统默认日历），
+  本次读到 0 条而旧缓存非空时默认保留原缓存（假空保护）。
+- 首次启动若新数据目录缺少上述数据文件，会从旧项目 `WayneOS_Data/launcher/`、`WayneOS_Data/calendar/calendar.json` 只读导入一次（原文件不动）。
+
 ### 3. 构建 macOS 管理层
 
 ```bash
@@ -131,6 +147,7 @@ open .build/Build/Products/Debug/iWorks.app
 ```
 
 - 生成的 App 是菜单栏应用（`LSUIElement`），无 Dock 图标；启动后自动拉起后端，手动打开时弹出原生主窗口（登录项后台启动不弹窗）。
+- 服务就绪后，桌面端内置的系统日历代理（EventKit）开始长轮询日历命令并周期上传日程快照；未授予日历权限时命令返回明确的中文原因，不影响其他功能。
 - 退出 App 会同步回收后端子进程（SIGTERM → 3s → SIGKILL）。
 - 构建必须**非沙箱**执行：SwiftUI 宏插件需要写 `~/.swiftpm`（历史踩坑）。
 - `.build/` 是编译产物，可随时删除。
@@ -148,6 +165,8 @@ open .build/Build/Products/Debug/iWorks.app
 |---|---|
 | 用户数据 | `~/Library/Application Support/WayneOS/{config,database,logs,cache,backups}` |
 | SQLite | `database/iworks.sqlite`（配置、任务记录、迁移留痕；schema 版本 2） |
+| 启动器数据 | `launcher/launchers.json`（应用池 / 分类 / 启动器组，schema_version 3）+ `launcher/icons.json`（图标库） |
+| 日历缓存 | `calendar/calendar.json`（桌面端同步的日程快照，浏览器与后续模块只读） |
 | 日志 | `logs/backend.log`（JSON Lines，5MB × 3 轮转）、`logs/launcher.log`（子进程输出） |
 | Token | `config/api-token`（0600，原生层读取；前端拿不到） |
 | 网络 | 仅监听 `127.0.0.1`；校验 Host / Origin；拒绝 `"null"` Origin |

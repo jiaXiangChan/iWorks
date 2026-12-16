@@ -1,8 +1,9 @@
 """任务注册表。
 
 `housekeeping` 负责清缓存、裁备份；`vault_index` 已迁移为数字资产索引的定时增量扫描
-（常驻的秒级/分钟级轮询由 AssetCenter 的后台线程承担，本任务作为可配置的兜底刷新）。
-其余三项仍是原有业务，桌面化之前不实现第二套逻辑：以 available=False 占位，
+（常驻的秒级/分钟级轮询由 AssetCenter 的后台线程承担，本任务作为可配置的兜底刷新）；
+`calendar_sync` 已迁移为系统日历同步请求（EventKit 读取由桌面端代理执行）。
+其余两项仍是原有业务，桌面化之前不实现第二套逻辑：以 available=False 占位，
 配置可改但不会执行，接口明确返回 409 而不是假装成功。
 """
 
@@ -43,7 +44,8 @@ def build_specs() -> list[TaskSpec]:
             id="calendar_sync",
             name="系统日历同步",
             description="同步系统日历中的近期安排",
-            available=False,
+            available=True,
+            handler=calendar_sync,
         ),
         TaskSpec(
             id="photo_sync",
@@ -65,6 +67,22 @@ def vault_index(context: TaskContext) -> str:
         return "索引服务尚未就绪"
     changed = center.scan(full=False)
     return f"已索引 {center.count()} 篇，本轮更新 {changed} 篇"
+
+
+def calendar_sync(context: TaskContext) -> str:
+    """提交一次系统日历同步请求。
+
+    EventKit 读取由桌面端代理执行（常驻秒级同步由桌面端按配置间隔自动完成），
+    这里只入队一条同步命令；桌面端未运行时命令保留到过期，不会阻塞调度线程。
+    """
+    center = getattr(context.app, "calendar", None)
+    if center is None:
+        return "日历服务尚未就绪"
+    result = center.request_sync(wait=False)
+    if center.agent_connected:
+        return "已请求桌面端同步系统日历"
+    rng = result.get("range") or {}
+    return f"已提交系统日历同步请求（{rng.get('start', '')} 起），将在桌面端运行时执行"
 
 
 def housekeeping(context: TaskContext) -> str:

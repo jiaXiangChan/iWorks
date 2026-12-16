@@ -18,6 +18,13 @@
     "vault_poll_seconds": 30,
     "auto_refresh_seconds": 60
   },
+  "calendar": {
+    "start_date": "",
+    "end_date": "",
+    "forward_days": 90,
+    "names": [],
+    "write_calendar": ""
+  },
   "tasks": {
     "housekeeping": {
       "enabled": true,

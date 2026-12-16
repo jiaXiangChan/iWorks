@@ -106,6 +106,42 @@ struct APIClient {
         try await send("/api/config/export", method: "POST", body: Data("{}".utf8))
     }
 
+    // MARK: - 系统日历代理（桌面端原生层执行 EventKit）
+
+    /// 长轮询领取一条日历命令，并顺带向服务端表明代理在线；没有命令时最多等 `wait` 秒。
+    func calendarAgentNext(wait: Int) async throws -> CalendarAgentNext {
+        let seconds = max(0, min(wait, 25))
+        return try await send(
+            "/api/calendar/agent/next?wait=\(seconds)",
+            method: "GET",
+            body: nil,
+            timeout: TimeInterval(seconds) + 10
+        )
+    }
+
+    /// 回传命令执行结果；`result` 为 JSON 对象（sync 带 events，create_event 带事件信息）。
+    func calendarAgentResult(
+        commandId: String,
+        ok: Bool,
+        error: String? = nil,
+        result: [String: Any]? = nil
+    ) async throws -> CalendarAgentAck {
+        var body: [String: Any] = ["command_id": commandId, "ok": ok]
+        if let error, !error.isEmpty { body["error"] = error }
+        if let result { body["result"] = result }
+        let data = try JSONSerialization.data(withJSONObject: body)
+        return try await send("/api/calendar/agent/result", method: "POST", body: data)
+    }
+
+    /// 主动上传日程快照（启动 / 定时同步，不经过命令队列）。
+    func calendarSnapshot(events: [[String: Any]], start: String, end: String) async throws -> CalendarSnapshotAck {
+        let body: [String: Any] = [
+            "events": events,
+            "range": ["start": start, "end": end],
+        ]
+        let data = try JSONSerialization.data(withJSONObject: body)
+        return try await send("/api/calendar/snapshot", method: "POST", body: data)
+    }
 
     // MARK: - 内部
 
@@ -113,13 +149,18 @@ struct APIClient {
         try await send(path, method: "GET", body: nil)
     }
 
-    private func send<T: Decodable>(_ path: String, method: String, body: Data?) async throws -> T {
+    private func send<T: Decodable>(
+        _ path: String,
+        method: String,
+        body: Data?,
+        timeout: TimeInterval = 8
+    ) async throws -> T {
         guard let url = URL(string: path, relativeTo: baseURL) else {
             throw ClientError.transport("非法地址 \(path)")
         }
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.timeoutInterval = 8
+        request.timeoutInterval = timeout
         request.cachePolicy = .reloadIgnoringLocalCacheData
         if let token, !token.isEmpty {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +58,7 @@ def normalize(raw: dict[str, Any], defaults: dict[str, Any] | None = None) -> di
     merged["service"] = merged.get("service") or {}
     merged["workspace"] = merged.get("workspace") or {}
     merged["polling"] = merged.get("polling") or {}
+    merged["calendar"] = merged.get("calendar") or {}
     merged["tasks"] = merged.get("tasks") or {}
     merged["logging"] = merged.get("logging") or {}
     merged["security"] = merged.get("security") or {}
@@ -82,6 +84,24 @@ def normalize(raw: dict[str, Any], defaults: dict[str, Any] | None = None) -> di
     polling = merged["polling"]
     polling["vault_poll_seconds"] = _as_int(polling.get("vault_poll_seconds"), 30, floor=5)
     polling["auto_refresh_seconds"] = _as_int(polling.get("auto_refresh_seconds"), 60, floor=5)
+
+    calendar = merged["calendar"]
+    for key in ("start_date", "end_date", "write_calendar"):
+        calendar[key] = str(calendar.get(key) or "").strip()
+    calendar["forward_days"] = _as_int(calendar.get("forward_days"), 90, floor=0, ceiling=3650)
+    names_raw = calendar.get("names")
+    if isinstance(names_raw, str):
+        names_items: list[Any] = names_raw.replace(",", "\n").replace("，", "\n").splitlines()
+    elif isinstance(names_raw, (list, tuple)):
+        names_items = list(names_raw)
+    else:
+        names_items = []
+    names: list[str] = []
+    for item in names_items:
+        text = str(item).strip()
+        if text and text not in names:
+            names.append(text)
+    calendar["names"] = names
 
     for task_id, task_value in list(merged["tasks"].items()):
         if not isinstance(task_value, dict):
@@ -119,6 +139,22 @@ def validate(config: dict[str, Any], *, check_paths: bool = True) -> tuple[list[
 
     if config["logging"]["level"] not in {"DEBUG", "INFO", "WARNING", "ERROR"}:
         errors.append({"field": "logging.level", "message": "日志级别需为 DEBUG / INFO / WARNING / ERROR"})
+
+    calendar = config["calendar"]
+    parsed_dates: dict[str, datetime] = {}
+    for key, label in (("start_date", "日历同步开始日期"), ("end_date", "日历同步结束日期")):
+        value = str(calendar.get(key) or "")
+        if not value:
+            continue
+        try:
+            parsed_dates[key] = datetime.strptime(value, "%Y-%m-%d")
+        except ValueError:
+            errors.append({"field": f"calendar.{key}", "message": f"{label}格式应为 YYYY-MM-DD"})
+    if "start_date" in parsed_dates and "end_date" in parsed_dates:
+        if parsed_dates["start_date"] >= parsed_dates["end_date"]:
+            errors.append({"field": "calendar.start_date", "message": "日历同步开始日期需早于结束日期"})
+    if not 0 <= calendar["forward_days"] <= 3650:
+        errors.append({"field": "calendar.forward_days", "message": "日历同步向前天数需在 0–3650 之间"})
 
     if check_paths:
         for field, label in PATH_FIELDS.items():

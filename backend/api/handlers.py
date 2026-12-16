@@ -22,6 +22,13 @@ from app import settings as settings_module
 from app import setup as setup_module
 from app.errors import ApiError
 from services.assets import AssetNotFound, AssetUnavailable
+from services.calendar import (
+    CalendarAgentTimeout,
+    CalendarCommandFailed,
+    CalendarCommandNotFound,
+    CalendarEmptyGuard,
+    CalendarValidationError,
+)
 
 if TYPE_CHECKING:
     from app.application import Application
@@ -465,4 +472,236 @@ def asset_open(app: "Application", request: ApiRequest, params: dict[str, str]) 
     except AssetUnavailable as exc:
         raise ApiError(409, "open_failed", str(exc) or "打开失败") from exc
     return ApiResponse.json({"opened": True})
+
+
+# ---------------------------------------------------------------- 启动器
+
+
+def _launcher_service(app: "Application"):
+    service = app.launcher
+    if service is None:
+        raise ApiError(503, "launcher_unavailable", "启动器服务尚未就绪")
+    return service
+
+
+def _app_fields(body: dict[str, Any]) -> dict[str, Any]:
+    return {key: body.get(key) for key in ("type", "value", "label", "icon", "cat") if key in body}
+
+
+def launchers_list(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    return ApiResponse.json(_launcher_service(app).list_all())
+
+
+def launchers_create(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    service = _launcher_service(app)
+    body = request.json()
+    app_ids = body.get("app_ids")
+    if app_ids is None:
+        app_ids = []
+    if not isinstance(app_ids, list):
+        raise ApiError(422, "launcher_invalid", "应用列表格式不正确")
+    launcher_id, err = service.create(
+        str(body.get("name") or ""), app_ids, str(body.get("linked_project") or "")
+    )
+    if err:
+        raise ApiError(422, "launcher_invalid", err)
+    return ApiResponse.json({"launcher": service.get(launcher_id or "")}, status=201)
+
+
+def launchers_bulk(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    service = _launcher_service(app)
+    body = request.json()
+    cats = body.get("cats") if isinstance(body.get("cats"), list) else []
+    items = body.get("items") if isinstance(body.get("items"), list) else []
+    err = service.bulk_save(cats, items)
+    if err:
+        raise ApiError(422, "launcher_invalid", err)
+    return ApiResponse.json(service.list_all())
+
+
+def launcher_get(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    data = _launcher_service(app).get(params["launcher_id"])
+    if data is None:
+        raise ApiError(404, "launcher_not_found", "启动器不存在")
+    return ApiResponse.json({"launcher": data})
+
+
+def launcher_update(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    service = _launcher_service(app)
+    body = request.json()
+    app_ids = body.get("app_ids")
+    if app_ids is None:
+        app_ids = []
+    if not isinstance(app_ids, list):
+        raise ApiError(422, "launcher_invalid", "应用列表格式不正确")
+    ok, err = service.update(
+        params["launcher_id"],
+        str(body.get("name") or ""),
+        app_ids,
+        str(body.get("linked_project") or ""),
+    )
+    if err == "启动器不存在":
+        raise ApiError(404, "launcher_not_found", err)
+    if not ok:
+        raise ApiError(422, "launcher_invalid", err or "保存失败")
+    return ApiResponse.json({"launcher": service.get(params["launcher_id"])})
+
+
+def launcher_delete(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    if not _launcher_service(app).delete(params["launcher_id"]):
+        raise ApiError(404, "launcher_not_found", "启动器不存在")
+    return ApiResponse.json({"deleted": True})
+
+
+def launcher_launch(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    launched, results, err = _launcher_service(app).launch(params["launcher_id"])
+    if err:
+        raise ApiError(404, "launcher_not_found", err)
+    return ApiResponse.json({"launched": launched, "results": results})
+
+
+def launcher_item_launch(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    launched, message, err = _launcher_service(app).launch_single(params["launcher_id"], params["index"])
+    if err:
+        raise ApiError(404, "launcher_item_not_found", err)
+    return ApiResponse.json({"launched": launched, "message": message})
+
+
+def launcher_apps_create(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    created, err = _launcher_service(app).create_app(_app_fields(request.json()))
+    if err:
+        raise ApiError(422, "launcher_app_invalid", err)
+    return ApiResponse.json({"app": created}, status=201)
+
+
+def launcher_app_update(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    updated, err = _launcher_service(app).update_app(params["app_id"], _app_fields(request.json()))
+    if err == "应用不存在":
+        raise ApiError(404, "launcher_app_not_found", err)
+    if err:
+        raise ApiError(422, "launcher_app_invalid", err)
+    return ApiResponse.json({"app": updated})
+
+
+def launcher_app_delete(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    if not _launcher_service(app).delete_app(params["app_id"]):
+        raise ApiError(404, "launcher_app_not_found", "应用不存在")
+    return ApiResponse.json({"deleted": True})
+
+
+def launcher_app_launch(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    launched, message, err = _launcher_service(app).launch_app(params["app_id"])
+    if err:
+        raise ApiError(404, "launcher_app_not_found", err)
+    return ApiResponse.json({"launched": launched, "message": message})
+
+
+def launcher_app_fetch_icon(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    body = request.json()
+    icon, err = _launcher_service(app).fetch_icon(str(body.get("url") or "").strip())
+    if err:
+        raise ApiError(422, "icon_fetch_failed", err)
+    assert icon is not None
+    return ApiResponse.json(icon)
+
+
+# ---------------------------------------------------------------- 系统日历
+
+
+def _calendar_center(app: "Application"):
+    center = app.calendar
+    if center is None:
+        raise ApiError(503, "calendar_unavailable", "日历服务尚未就绪")
+    return center
+
+
+def _calendar_error(exc: Exception) -> ApiError:
+    if isinstance(exc, CalendarValidationError):
+        return ApiError(422, "calendar_invalid_request", str(exc))
+    if isinstance(exc, CalendarAgentTimeout):
+        return ApiError(504, "calendar_agent_timeout", str(exc))
+    if isinstance(exc, CalendarEmptyGuard):
+        return ApiError(409, "calendar_empty_guard", str(exc))
+    return ApiError(502, "calendar_command_failed", str(exc) or "日历操作失败")
+
+
+def calendar_events(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    return ApiResponse.json(_calendar_center(app).events_payload())
+
+
+def calendar_sync(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    center = _calendar_center(app)
+    body = request.json()
+    try:
+        result = center.request_sync(
+            start=body.get("start"),
+            end=body.get("end"),
+            force=bool(body.get("force")),
+        )
+    except (CalendarValidationError, CalendarAgentTimeout, CalendarEmptyGuard, CalendarCommandFailed) as exc:
+        raise _calendar_error(exc) from exc
+    app.logger.info("calendar synced", extra={"count": result.get("count", 0)})
+    return ApiResponse.json({"synced": True, **result})
+
+
+def calendar_create_event(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    center = _calendar_center(app)
+    try:
+        info = center.request_create_event(request.json())
+    except (CalendarValidationError, CalendarAgentTimeout, CalendarCommandFailed) as exc:
+        raise _calendar_error(exc) from exc
+    app.logger.info("calendar event created", extra={"calendar": info.get("calendar", "")})
+    return ApiResponse.json({"event": info}, status=201)
+
+
+def calendar_agent_next(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    """桌面端长轮询：领取一条待执行命令，并带回默认同步范围与自动同步间隔。"""
+    center = _calendar_center(app)
+    command = center.next_command(request.query_one("wait", "0"))
+    return ApiResponse.json({"command": command, "sync": center.sync_hint()})
+
+
+def calendar_agent_result(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    """桌面端回传命令执行结果。"""
+    center = _calendar_center(app)
+    body = request.json()
+    command_id = str(body.get("command_id") or "").strip()
+    if not command_id:
+        raise ApiError(422, "calendar_invalid_request", "缺少任务编号")
+    try:
+        payload = center.complete_command(
+            command_id,
+            ok=bool(body.get("ok")),
+            error=body.get("error"),
+            result=body.get("result"),
+        )
+    except CalendarCommandNotFound as exc:
+        raise ApiError(404, "calendar_command_not_found", str(exc)) from exc
+    except CalendarValidationError as exc:
+        raise _calendar_error(exc) from exc
+    if payload["status"] != "done":
+        app.logger.info(
+            "calendar command failed",
+            extra={"type": payload["type"], "error": payload["error"]},
+        )
+    return ApiResponse.json(payload)
+
+
+def calendar_snapshot(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    """桌面端主动上传日程快照（启动 / 定时同步，不经过命令队列）。"""
+    center = _calendar_center(app)
+    body = request.json()
+    rng = body.get("range") if isinstance(body.get("range"), dict) else None
+    try:
+        summary = center.store_snapshot(
+            body.get("events"),
+            range_payload=rng,
+            start=body.get("start"),
+            end=body.get("end"),
+            source="desktop",
+            force=bool(body.get("force")),
+        )
+    except (CalendarValidationError, CalendarEmptyGuard) as exc:
+        raise _calendar_error(exc) from exc
+    return ApiResponse.json({"saved": True, **summary})
 

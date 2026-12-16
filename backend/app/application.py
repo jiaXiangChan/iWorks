@@ -30,6 +30,8 @@ from app.logging_setup import setup_logging
 from app.paths import RuntimePaths
 from scheduler import Scheduler, build_specs
 from services.assets import AssetCenter
+from services.calendar import CalendarCenter
+from services.launcher import LauncherService
 
 
 class Application:
@@ -53,6 +55,8 @@ class Application:
         self.db: Database | None = None
         self.scheduler: Scheduler | None = None
         self.assets: AssetCenter | None = None
+        self.launcher: LauncherService | None = None
+        self.calendar: CalendarCenter | None = None
         self.server: IWorksServer | None = None
         self.exit_code = 0
         #: 实际绑定的端口。与 config.service.port 可能短暂不一致（改端口未重启），
@@ -133,6 +137,10 @@ class Application:
         self.scheduler = Scheduler(self, build_specs())
         # 数字资产中心：载入索引缓存、初始化分类规则；轮询线程在 serve() 绑端口后启动
         self.assets = AssetCenter(self.paths, self.config)
+        # 启动器与系统日历：数据都在用户数据目录下，首次启动从旧项目只读导入一份快照
+        self.launcher = LauncherService(self.paths)
+        self.calendar = CalendarCenter(self.paths, self.config)
+        self._import_legacy_data()
 
         # 目录 / 库 / 配置 / Token / 调度器都已就绪 → 落初始化完成标记（只写一次）。
         self.init_completed_at = setup_module.mark_initialized(self.db)
@@ -163,6 +171,33 @@ class Application:
         )
         if not self.paths.frontend_dir.is_dir():
             self.logger.warning("frontend directory missing", extra={"path": str(self.paths.frontend_dir)})
+
+    def _import_legacy_data(self) -> None:
+        """首次启动从旧项目只读复制启动器数据与日历缓存（新目录已有数据时跳过）。"""
+        assert self.launcher is not None and self.calendar is not None
+        launcher_ready = (self.launcher.dir / "launchers.json").exists()
+        calendar_ready = self.calendar.cache_path.exists()
+        if launcher_ready and calendar_ready:
+            return
+        try:
+            roots = setup_module.legacy_roots()
+        except Exception:  # 旧目录探测失败不能影响启动
+            self.logger.exception("legacy roots scan failed")
+            return
+        if not launcher_ready:
+            try:
+                source = self.launcher.import_legacy(roots)
+                if source:
+                    self.logger.info("legacy launcher data imported", extra={"source": source})
+            except Exception:
+                self.logger.exception("legacy launcher import failed")
+        if not calendar_ready:
+            try:
+                source = self.calendar.import_legacy(roots)
+                if source:
+                    self.logger.info("legacy calendar cache imported", extra={"source": source})
+            except Exception:
+                self.logger.exception("legacy calendar import failed")
 
     # ------------------------------------------------------------ 运行时属性
     @property
@@ -232,6 +267,8 @@ class Application:
                 self.assets.apply_config(new_config)
             except Exception:  # 索引重扫失败不能影响配置保存结果
                 self.logger.exception("asset center reconfigure failed")
+        if self.calendar is not None and any(key.startswith("calendar.") for key in changed):
+            self.calendar.apply_config(new_config)
 
         self.logger.info("config applied", extra={"changed": changed})
         return changed

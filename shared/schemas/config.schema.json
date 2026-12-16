@@ -4,7 +4,7 @@
   "title": "Wayne OS Desktop 配置",
   "type": "object",
   "additionalProperties": true,
-  "required": ["service", "workspace", "polling", "tasks", "logging", "security"],
+  "required": ["service", "workspace", "polling", "calendar", "tasks", "logging", "security"],
   "properties": {
     "service": {
       "type": "object",
@@ -36,6 +36,21 @@
       "properties": {
         "vault_poll_seconds": { "type": "integer", "minimum": 5, "default": 30 },
         "auto_refresh_seconds": { "type": "integer", "minimum": 5, "default": 60 }
+      },
+      "additionalProperties": false
+    },
+    "calendar": {
+      "type": "object",
+      "properties": {
+        "start_date": { "type": "string", "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$", "default": "" },
+        "end_date": { "type": "string", "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$", "default": "" },
+        "forward_days": { "type": "integer", "minimum": 0, "maximum": 3650, "default": 90 },
+        "names": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "write_calendar": { "type": "string", "default": "" }
       },
       "additionalProperties": false
     },

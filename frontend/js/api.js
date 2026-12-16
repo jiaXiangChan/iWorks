@@ -43,7 +43,35 @@
     return payload;
   }
 
+  function escapeHtml(value) {
+    return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[ch]));
+  }
+
+  /* 轻提示：底部居中胶囊，2.6 秒自动消失；同一时刻只显示一条 */
+  let toastTimer = null;
+  function toast(message) {
+    const text = String(message === null || message === undefined ? '' : message).trim();
+    if (!text) return;
+    let el = document.getElementById('toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'toast';
+      el.className = 'toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.classList.add('is-visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('is-visible'), 2600);
+  }
+
   window.iworks = {
     api: request,
+    toast: toast,
+    escapeHtml: escapeHtml,
   };
 })();

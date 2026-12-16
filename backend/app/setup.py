@@ -44,6 +44,12 @@ LEGACY_KEY_MAP: dict[str, tuple[str, str]] = {
     "vault_poll_seconds": ("polling.vault_poll_seconds", "Vault 轮询间隔"),
     "rules_poll_seconds": ("tasks.vault_index.interval_seconds", "规则轮询 → Vault 索引间隔"),
     "auto_refresh_seconds": ("polling.auto_refresh_seconds", "界面自动刷新间隔"),
+    "calendar_sync_seconds": ("tasks.calendar_sync.interval_seconds", "系统日历自动同步间隔"),
+    "calendar_start_date": ("calendar.start_date", "日历同步开始日期"),
+    "calendar_end_date": ("calendar.end_date", "日历同步结束日期"),
+    "calendar_names": ("calendar.names", "日历白名单"),
+    "calendar_forward_days": ("calendar.forward_days", "日历同步向前天数"),
+    "event_write_calendar": ("calendar.write_calendar", "日历写入目标"),
 }
 
 #: 认得但不自动迁移的键：统一返回用户可理解的说明，技术原因只留文档。
@@ -64,12 +70,6 @@ LEGACY_KEY_DEFERRED: dict[str, str] = {
         "photo_calendar",
         "photo_keywords",
         "photo_platforms",
-        "calendar_sync_seconds",
-        "calendar_start_date",
-        "calendar_end_date",
-        "calendar_names",
-        "calendar_forward_days",
-        "event_write_calendar",
         "task_append_date",
         "content_center_types",
         "ai",
@@ -82,6 +82,8 @@ _FIELD_RANGES: dict[str, tuple[int, int]] = {
     "polling.vault_poll_seconds": (5, 86400),
     "polling.auto_refresh_seconds": (5, 86400),
     "tasks.vault_index.interval_seconds": (30, 86400),
+    "tasks.calendar_sync.interval_seconds": (60, 86400),
+    "calendar.forward_days": (0, 3650),
 }
 
 _LEGACY_SECTION_LABELS: dict[str, str] = {
@@ -673,6 +675,28 @@ def _coerce(field_name: str, value: Any) -> tuple[Any, str, str]:
         if not items:
             return None, "旧配置里为空", ""
         return items, "", ""
+
+    if field_name in {"calendar.start_date", "calendar.end_date"}:
+        text = str(value).strip()
+        try:
+            datetime.strptime(text, "%Y-%m-%d")
+        except ValueError:
+            return None, f"日期格式不正确：{text}（应为 YYYY-MM-DD）", ""
+        return text, "", ""
+
+    if field_name == "calendar.names":
+        raw_items = value if isinstance(value, list) else str(value).replace(",", "\n").splitlines()
+        names: list[str] = []
+        for item in raw_items:
+            text = str(item).strip()
+            if text and text not in names:
+                names.append(text)
+        if not names:
+            return None, "旧配置里为空", ""
+        return names, "", ""
+
+    if field_name == "calendar.write_calendar":
+        return str(value).strip(), "", ""
 
     limits = _FIELD_RANGES.get(field_name)
     if limits is not None:

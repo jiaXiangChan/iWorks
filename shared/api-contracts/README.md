@@ -54,6 +54,25 @@
 | GET | `/api/assets/{id}/note` | 读取本地备注 | `asset_id` `content` `created_at` `updated_at` |
 | PUT | `/api/assets/{id}/note` | 保存 / 清空本地备注（不写回 Vault） | `asset_id` `deleted` `updated_at` |
 | POST | `/api/assets/{id}/open` | 在 Obsidian 中打开（仅 macOS） | `opened` |
+| GET | `/api/launchers` | 启动器全量（启动器组 + 应用池 + 分类） | `list[]` `apps[]` `cats[]` |
+| PUT | `/api/launchers` | 整表保存分类与启动器组（应用单归属） | `cats[].{id,name,app_ids}` `items[].{id,name,app_ids}` |
+| POST | `/api/launcher-apps` | 新增应用（201） | `app.{id,type,value,label,icon,cat}` |
+| PUT | `/api/launcher-apps/{id}` | 修改应用 | `app` |
+| DELETE | `/api/launcher-apps/{id}` | 删除应用并移除组内引用 | `deleted` |
+| POST | `/api/launcher-apps/{id}/launch` | 启动单个应用 / 打开链接或文件（仅 macOS） | `launched` `message` |
+| POST | `/api/launcher-apps/fetch-icon` | 抓取站点图标并入库 | `icon` `name` |
+| POST | `/api/launchers` | 新增启动器组（201） | `launcher` |
+| GET | `/api/launchers/{id}` | 读取单个启动器组 | `launcher` |
+| PUT | `/api/launchers/{id}` | 修改启动器组 | `launcher` |
+| DELETE | `/api/launchers/{id}` | 删除启动器组（应用保留） | `deleted` |
+| POST | `/api/launchers/{id}/launch` | 一键启动整组 | `launched` `results[].{ok,label,message}` |
+| POST | `/api/launchers/{id}/items/{index}/launch` | 启动组内单个应用 | `launched` `message` |
+| GET | `/api/calendar/events` | 日历缓存 + 桌面端代理状态 | `list[]` `count` `synced_at` `range` `source` `agent.{connected,last_seen_at}` |
+| POST | `/api/calendar/sync` | 请求桌面端同步系统日历（阻塞等待 ≤10 秒） | `synced` `count` `synced_at` `range` `source` |
+| POST | `/api/calendar/events` | 请求桌面端新建日程事件（201，仅创建） | `event.{title,start,end,all_day,calendar,event_id}` |
+| GET | `/api/calendar/agent/next?wait=` | 桌面端长轮询领取命令 + 同步提示 | `command.{id,type,payload}` `sync.{start,end,interval_seconds}` |
+| POST | `/api/calendar/agent/result` | 桌面端回传命令结果 | `id` `type` `status` `error` `result` |
+| POST | `/api/calendar/snapshot` | 桌面端上传日程快照（假空保护 409） | `saved` `count` `synced_at` `range` |
 
 ## 状态枚举
 
