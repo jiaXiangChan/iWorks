@@ -5,6 +5,10 @@
   },
   "workspace": {
     "vault_path": "",
+    "ignore_dirs": [
+      "40_System",
+      "99_Archive"
+    ],
     "notes_dir": "",
     "content_dir": "",
     "inspiration_dir": "",

@@ -72,76 +72,128 @@
             <div>
               <p class="eyebrow" id="today-date">—</p>
               <h2 id="greeting">欢迎回来</h2>
-              <p class="hero-copy">这里只承载工作台业务内容。服务管理与配置请在桌面端软件的「iWorks 监控」中查看。</p>
+              <p class="hero-copy">查看今日重点与待办，快速安排一天的工作。</p>
             </div>
           </div>
 
           <article class="card card-notice">
-            <h3>今日简报尚未迁移</h3>
-            <p>原有简报生成链路（Obsidian 待办 + 新增笔记 → 四问决策入口）属 Phase 4 业务迁移范围。桌面化底座（后台常驻、配置、日志、调度、异常恢复）已在 Wayne OS Desktop 软件中就绪。</p>
+            <h3>今日简报即将上线</h3>
+            <p>这里将汇总你的今日重点、待办与建议，帮助你快速掌握当天安排。</p>
           </article>
         </section>
 
         <!-- 数字资产 -->
         <section class="view" data-page="assets">
-          <article class="card card-empty">
-            <h3>数字资产尚未迁移</h3>
-            <p>原有扫描器只索引 <code>.md</code>、增量比对 <code>mtime + size</code>、按目录规则分类。迁移到桌面版之前，这里不显示任何虚构的资产数量。</p>
-            <p class="hint">Vault 与目录配置请在 Wayne OS Desktop 软件中完成，浏览器只承载工作台业务页面。</p>
-          </article>
+          <div class="assets-page">
+            <div class="assets-head">
+              <div class="assets-intro">
+                <p class="assets-kicker">OBSIDIAN VAULT</p>
+                <p class="assets-desc">仅索引 Obsidian 中的 Markdown 文档，按分类汇总，支持预览与本地备注；不会修改 Vault 内的任何文件。</p>
+                <div class="scan-row">
+                  <span class="scan-dot is-idle" id="scan-dot"></span>
+                  <span id="scan-state">等待扫描</span>
+                  <span class="scan-sep">·</span>
+                  <span>共 <b id="total-count">—</b> 篇文档</span>
+                  <button class="btn btn-ghost btn-xs" id="scan-btn" type="button">重新扫描</button>
+                </div>
+              </div>
+              <div class="stat-block">
+                <div class="st-label">全部</div>
+                <div class="st-value" id="total-value">—</div>
+                <div class="st-muted">已索引文档</div>
+              </div>
+              <div class="stat-block stat-note" id="note-card" role="button" tabindex="0" title="查看有备注的文档">
+                <div class="st-label">备注</div>
+                <div class="st-value" id="note-value">—</div>
+                <div class="st-muted">有备注的文件</div>
+              </div>
+            </div>
+
+            <div class="assets-notice" id="assets-notice" hidden>
+              <span class="assets-notice-dot"></span>
+              <span id="assets-notice-text"></span>
+            </div>
+
+            <div class="cat-cards" id="cat-cards" hidden></div>
+
+            <div class="browse" id="browse" hidden>
+              <div class="file-list" id="file-list">
+                <div class="empty">正在加载…</div>
+              </div>
+              <div class="preview" id="preview" hidden>
+                <div class="preview-head">
+                  <span id="pv-name" class="pv-title"></span>
+                  <span id="pv-meta" class="pv-muted"></span>
+                  <button class="btn btn-ghost btn-xs" id="btn-open" type="button">在 Obsidian 打开</button>
+                </div>
+                <div id="pv-body" class="pv-body markdown-body"></div>
+                <div class="note-box">
+                  <textarea id="note-input" placeholder="写一条只保存在本地的备注…"></textarea>
+                  <div class="note-foot">
+                    <button class="btn btn-xs" id="btn-note" type="button">保存备注</button>
+                    <span id="note-hint" class="pv-muted"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- 启动器 -->
         <section class="view" data-page="launcher">
           <article class="card card-empty">
-            <h3>启动器尚未迁移</h3>
-            <p>快速打开应用、网址、文件与文件夹需要 NSWorkspace（macOS）/ ShellExecute（Windows）原生能力，随业务模块在后续阶段接入。</p>
+            <h3>启动器即将上线</h3>
+            <p>这里将帮助你快速打开常用应用、网址、文件与文件夹。</p>
           </article>
         </section>
 
         <!-- 内容中心 -->
         <section class="view" data-page="content">
           <article class="card card-empty">
-            <h3>内容中心尚未迁移</h3>
-            <p>公众号排版工作台依赖 DOM 与剪贴板富文本，是唯一确定长期保留 Web 形态的模块（TAS 3.4）。桌面管理层负责托管，不重写排版引擎。</p>
+            <h3>内容中心即将上线</h3>
+            <p>这里将提供内容编辑与排版工具。</p>
           </article>
         </section>
 
         <!-- 摄影中心 -->
         <section class="view" data-page="photo">
           <article class="card card-empty">
-            <h3>摄影中心尚未迁移</h3>
-            <p>拍摄 → 筛片 → 修图 → 发布四阶段状态机仍在原项目中。桌面版先保证服务常驻与配置可用，再逐模块接入。</p>
+            <h3>摄影中心即将上线</h3>
+            <p>这里将帮助你管理从拍摄到发布的作品流程。</p>
           </article>
         </section>
 
         <!-- 日历 -->
         <section class="view" data-page="calendar">
           <article class="card card-empty">
-            <h3>日历尚未迁移</h3>
-            <p>系统日历访问改由原生 EventKit（macOS）/ Windows 日历接口承担，权限需用户明确授权；拒绝授权不影响其他模块运行（PERM-006）。</p>
+            <h3>日历即将上线</h3>
+            <p>关联日历后，你可以在这里查看近期安排。</p>
           </article>
         </section>
 
         <!-- 学习中心 -->
         <section class="view" data-page="learn">
           <article class="card card-empty">
-            <h3>学习中心尚未迁移</h3>
-            <p>学习计划与练习页属于原有业务模块，Phase 4 迁移。当前只登记，不生成占位课程。</p>
+            <h3>学习中心即将上线</h3>
+            <p>这里将汇集你的学习计划与练习内容。</p>
           </article>
         </section>
 
         <!-- 提醒 -->
         <section class="view" data-page="reminders">
           <article class="card card-empty">
-            <h3>提醒尚未迁移</h3>
-            <p>系统通知改由原生 UNUserNotificationCenter / Windows 通知承担；提醒数据仍以 Obsidian 待办为准，不在桌面层另存一份。</p>
+            <h3>提醒即将上线</h3>
+            <p>这里将帮助你查看和管理待办提醒。</p>
           </article>
         </section>
       </div>
     </main>
   </div>
 
+  <script src="js/vendor/marked.min.js"></script>
+  <script src="js/vendor/purify.min.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/assets.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

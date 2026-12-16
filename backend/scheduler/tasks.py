@@ -1,7 +1,8 @@
 """任务注册表。
 
-`housekeeping` 是本阶段唯一真正执行的任务（清缓存、裁备份）。
-其余四项是原有业务，桌面化之前不实现第二套逻辑：以 available=False 占位，
+`housekeeping` 负责清缓存、裁备份；`vault_index` 已迁移为数字资产索引的定时增量扫描
+（常驻的秒级/分钟级轮询由 AssetCenter 的后台线程承担，本任务作为可配置的兜底刷新）。
+其余三项仍是原有业务，桌面化之前不实现第二套逻辑：以 available=False 占位，
 配置可改但不会执行，接口明确返回 409 而不是假装成功。
 """
 
@@ -21,35 +22,49 @@ def build_specs() -> list[TaskSpec]:
         TaskSpec(
             id="housekeeping",
             name="运行环境维护",
-            description="清理超过 7 天的缓存文件，备份目录只保留最近 20 份",
+            description="自动清理过期缓存，并保留最近的备份",
             available=True,
             handler=housekeeping,
         ),
         TaskSpec(
             id="vault_index",
             name="Obsidian 索引",
-            description="原有 Vault 扫描与增量索引，待 Phase 1 审查原项目后接入",
-            available=False,
+            description="扫描并整理 Obsidian 中的资料",
+            available=True,
+            handler=vault_index,
         ),
         TaskSpec(
             id="briefing",
             name="今日简报生成",
-            description="原有简报生成链路，待业务迁移后接入",
+            description="汇总今日重点、待办与建议",
             available=False,
         ),
         TaskSpec(
             id="calendar_sync",
             name="系统日历同步",
-            description="原生层接 EventKit 后由管理层驱动，不在后端重复实现",
+            description="同步系统日历中的近期安排",
             available=False,
         ),
         TaskSpec(
             id="photo_sync",
             name="摄影状态同步",
-            description="原有摄影状态机，待业务迁移后接入",
+            description="同步摄影作品的进展",
             available=False,
         ),
     ]
+
+
+def vault_index(context: TaskContext) -> str:
+    """定时增量扫描 Obsidian Vault，更新数字资产索引。
+
+    常驻轮询由 AssetCenter 后台线程按 `polling.vault_poll_seconds` 执行；
+    本任务是调度器里的可配置刷新（默认关闭），手动触发时同样增量扫描。
+    """
+    center = getattr(context.app, "assets", None)
+    if center is None:
+        return "索引服务尚未就绪"
+    changed = center.scan(full=False)
+    return f"已索引 {center.count()} 篇，本轮更新 {changed} 篇"
 
 
 def housekeeping(context: TaskContext) -> str:

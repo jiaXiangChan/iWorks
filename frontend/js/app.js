@@ -32,6 +32,7 @@ function switchView(name) {
   $('#view-sub').textContent = VIEWS[name].sub;
   if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
   $('.views').scrollTop = 0;
+  document.dispatchEvent(new CustomEvent('viewchange', { detail: { view: name } }));
 }
 
 /* ---------------------------------------------------------------- 连接检测（仅不可用时提示） */

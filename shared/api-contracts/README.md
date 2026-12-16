@@ -45,6 +45,15 @@
 | POST | `/api/setup/checks` | 重跑运行环境自检（8 项） | `checks` |
 | POST | `/api/setup/import-legacy` | 导入旧版本配置；无源 404 / 校验失败 422 | `applied` `changed` `plan` `requires_restart` |
 | POST | `/api/setup/onboarding/complete` | 首次配置引导完成（幂等；桌面端调用，默认来源 app） | `onboarding.completed` `completed_at` `source` |
+| GET | `/api/assets/stats` | 数字资产统计与扫描状态 | `total` `by_type` `scanned_at` `rev` `notes_count` `vault_configured` `vault_ready` |
+| GET | `/api/assets/meta` | 分类展示元数据 | `labels.{type}.{name,icon,hidden,seq}` |
+| GET | `/api/assets?type=&page=&pageSize=` | 资产列表（空 type = 全部） | `list[].{id,name,path,type,size,mtime,status,has_note}` `total` `page` |
+| GET | `/api/assets/notes` | 有备注的文档列表 | `list[]` `total` |
+| POST | `/api/assets/scan` | 强制全量重扫并清理孤儿备注 | `changed` `total` `scanned_at` `removed_notes` |
+| GET | `/api/assets/{id}/content` | 读取 Markdown 正文 | `content` `path` `extension` `size` `mtime` |
+| GET | `/api/assets/{id}/note` | 读取本地备注 | `asset_id` `content` `created_at` `updated_at` |
+| PUT | `/api/assets/{id}/note` | 保存 / 清空本地备注（不写回 Vault） | `asset_id` `deleted` `updated_at` |
+| POST | `/api/assets/{id}/open` | 在 Obsidian 中打开（仅 macOS） | `opened` |
 
 ## 状态枚举
 

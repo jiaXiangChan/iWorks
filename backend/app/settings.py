@@ -65,8 +65,19 @@ def normalize(raw: dict[str, Any], defaults: dict[str, Any] | None = None) -> di
     service["port"] = _as_int(service.get("port"), base["service"]["port"])
     service["host"] = str(service.get("host") or "127.0.0.1")
 
-    for key, value in (merged["workspace"] or {}).items():
-        merged["workspace"][key] = str(value or "").strip()
+    workspace = merged["workspace"]
+    ignore_raw = workspace.get("ignore_dirs")
+    if isinstance(ignore_raw, str):
+        ignore_items: list[Any] = ignore_raw.replace(",", "\n").splitlines()
+    elif isinstance(ignore_raw, (list, tuple)):
+        ignore_items = list(ignore_raw)
+    else:
+        ignore_items = []
+    workspace["ignore_dirs"] = [str(item).strip() for item in ignore_items if str(item).strip()]
+    for key, value in list(workspace.items()):
+        if key == "ignore_dirs":
+            continue
+        workspace[key] = str(value or "").strip()
 
     polling = merged["polling"]
     polling["vault_poll_seconds"] = _as_int(polling.get("vault_poll_seconds"), 30, floor=5)
@@ -99,7 +110,7 @@ def validate(config: dict[str, Any], *, check_paths: bool = True) -> tuple[list[
 
     host = str(config["service"]["host"]).strip().lower()
     if host not in LOOPBACK_HOSTS:
-        errors.append({"field": "service.host", "message": "仅允许监听 127.0.0.1 / localhost / ::1（TAS 5.3）"})
+        errors.append({"field": "service.host", "message": "仅允许本机访问，请更换为本机地址"})
 
     if config["polling"]["vault_poll_seconds"] < 5:
         errors.append({"field": "polling.vault_poll_seconds", "message": "轮询间隔不得小于 5 秒"})
@@ -119,7 +130,7 @@ def validate(config: dict[str, Any], *, check_paths: bool = True) -> tuple[list[
             if not path.exists():
                 warnings.append({"field": field, "message": f"{label}不存在：{value}"})
             elif not path.is_dir():
-                errors.append({"field": field, "message": f"{label}必须是目录：{value}"})
+                errors.append({"field": field, "message": f"{label}需要填写有效的文件夹路径"})
             elif not _readable(path):
                 errors.append({"field": field, "message": f"{label}不可读：{value}"})
 

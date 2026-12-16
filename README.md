@@ -19,7 +19,8 @@
 | 配置读写（SQLite + JSON 备份，端口/路径校验） | ✅ |
 | 数据源探测（存在、可读、可写、Markdown 计数） | ✅ |
 | 结构化日志 + 按大小轮转 + 日志查询接口 | ✅ |
-| 任务注册表 + 调度器（维护任务真实执行，业务任务登记为「未迁移」） | ✅ |
+| 任务注册表 + 调度器（维护任务、Obsidian 索引任务真实执行，其余业务任务登记为「未迁移」） | ✅ |
+| 数字资产（资产中心）：Obsidian Vault 扫描 / 增量轮询 / 分类规则热重载 / Markdown 预览 / 本地备注 | ✅ 从原项目迁入 |
 | 优雅退出、重启约定（退出码 75）、端口冲突提示（退出码 2） | ✅ |
 | Token 鉴权、Host/Origin 校验、目录穿越防护 | ✅ |
 | 浏览器工作台壳层（8 个业务模块导航，只承载业务工作台） | ✅ |
@@ -30,7 +31,7 @@
 | macOS 管理层：菜单栏、自启动、进程托管、异常恢复、权限、原生主窗口（侧边滑轨 + 工作区） | ✅ 构建通过 |
 | macOS 自启动失败原因、端口冲突与启动失败详情 | ✅（START-006 / SERVICE-008/009/010） |
 | Windows 管理层（.NET 10 + WinUI 3） | 🧱 骨架，未在 Windows 编译 |
-| 原有业务模块（简报 / 资产 / 摄影 / 学习 / 日历 / 提醒） | ⏳ Phase 4 迁移，界面显示真实空状态 |
+| 原有业务模块（简报 / 启动器 / 内容 / 摄影 / 学习 / 日历 / 提醒） | ⏳ Phase 4 迁移，界面显示真实空状态 |
 
 **验收口径**：未迁移的模块只显示「尚未迁移」和原因，不摆占位数据、不伪造接口结果。
 
@@ -68,12 +69,12 @@ iWorks/
 ├── backend/
 │   ├── app/                   # 配置、路径、数据库、日志、安全、应用装配
 │   ├── api/                   # HTTP 传输、路由表、接口实现
-│   ├── services/              # 业务服务（Phase 4 迁移入口，当前为空）
+│   ├── services/              # 业务服务（已迁入数字资产：yaml_lite / asset_rules / assets）
 │   ├── scheduler/             # 任务注册表 + 调度器
 │   ├── config/default.json    # 默认配置（唯一默认值来源）
 │   ├── data/                  # 空占位；运行数据在用户目录
 │   └── main.py                # 统一启动入口
-├── frontend/                  # index.html + css/app.css + js/app.js
+├── frontend/                  # index.html + css/app.css + js/{app,api,assets}.js + vendor/（marked / DOMPurify）
 ├── shared/
 │   ├── api-contracts/         # 接口契约说明
 │   └── schemas/               # JSON Schema：配置、服务状态、任务、初始化
@@ -112,6 +113,11 @@ python3 backend/main.py --port 8899 --data-dir /tmp/iworks-dev --log-level DEBUG
 - 主窗口左侧为导航滑轨，右侧为工作区：**iWorks 监控**（默认首页：运行状态 / 运行时长 / 端口 / 版本 / 数据源概览 / 启停服务）、数据源、运行环境、权限、日志、关于；菜单栏「打开主窗口」或 ⌘, 可随时打开；
 - 关闭主窗口不会退出软件，菜单栏与后台服务继续运行；
 - 浏览器只承载工作台业务页面；服务未启动或不可用时只提示去桌面端软件处理（WEB-005/006）。
+
+数字资产页（首个迁入的业务模块）：在桌面端「数据源」配置 Obsidian Vault 后自动索引全部 Markdown 文档，
+支持分类卡片 / 文档列表 / Markdown 预览 / 本地备注 / 在 Obsidian 打开；后台按 `polling.vault_poll_seconds` 增量轮询。
+分类规则在 `<数据目录>/config/asset_rules.yaml`（可手改，下一轮轮询自动重新分类），备注存 `<数据目录>/notes/`，
+索引缓存存 `<数据目录>/cache/assets/`，全程只读 Vault、不写回任何文件。
 
 ### 3. 构建 macOS 管理层
 

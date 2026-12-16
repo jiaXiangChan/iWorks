@@ -19,6 +19,11 @@
       "type": "object",
       "properties": {
         "vault_path": { "type": "string", "default": "" },
+        "ignore_dirs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["40_System", "99_Archive"]
+        },
         "notes_dir": { "type": "string", "default": "" },
         "content_dir": { "type": "string", "default": "" },
         "inspiration_dir": { "type": "string", "default": "" },

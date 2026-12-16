@@ -34,6 +34,16 @@ ROUTES: list[tuple[str, str, Handler]] = [
     ("POST", "api/setup/checks", handlers.rerun_checks),
     ("POST", "api/setup/import-legacy", handlers.import_legacy),
     ("POST", "api/setup/onboarding/complete", handlers.complete_onboarding),
+    # 数字资产（资产中心）：静态路径必须排在 {asset_id} 动态路径之前
+    ("GET", "api/assets/stats", handlers.assets_stats),
+    ("GET", "api/assets/meta", handlers.assets_meta),
+    ("GET", "api/assets/notes", handlers.assets_notes),
+    ("GET", "api/assets", handlers.assets_list),
+    ("POST", "api/assets/scan", handlers.assets_scan),
+    ("GET", "api/assets/{asset_id}/content", handlers.asset_content),
+    ("GET", "api/assets/{asset_id}/note", handlers.asset_note_get),
+    ("PUT", "api/assets/{asset_id}/note", handlers.asset_note_put),
+    ("POST", "api/assets/{asset_id}/open", handlers.asset_open),
 ]
 
 

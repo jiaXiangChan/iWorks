@@ -29,6 +29,7 @@ from app.errors import StartupError
 from app.logging_setup import setup_logging
 from app.paths import RuntimePaths
 from scheduler import Scheduler, build_specs
+from services.assets import AssetCenter
 
 
 class Application:
@@ -51,6 +52,7 @@ class Application:
         self.token = ""
         self.db: Database | None = None
         self.scheduler: Scheduler | None = None
+        self.assets: AssetCenter | None = None
         self.server: IWorksServer | None = None
         self.exit_code = 0
         #: 实际绑定的端口。与 config.service.port 可能短暂不一致（改端口未重启），
@@ -129,6 +131,8 @@ class Application:
         )
 
         self.scheduler = Scheduler(self, build_specs())
+        # 数字资产中心：载入索引缓存、初始化分类规则；轮询线程在 serve() 绑端口后启动
+        self.assets = AssetCenter(self.paths, self.config)
 
         # 目录 / 库 / 配置 / Token / 调度器都已就绪 → 落初始化完成标记（只写一次）。
         self.init_completed_at = setup_module.mark_initialized(self.db)
@@ -221,6 +225,13 @@ class Application:
             )
         if self.scheduler is not None and any(key.startswith(("tasks.", "polling.")) for key in changed):
             self.scheduler.reconfigure()
+        if self.assets is not None and any(
+            key.startswith("workspace.") or key == "polling.vault_poll_seconds" for key in changed
+        ):
+            try:
+                self.assets.apply_config(new_config)
+            except Exception:  # 索引重扫失败不能影响配置保存结果
+                self.logger.exception("asset center reconfigure failed")
 
         self.logger.info("config applied", extra={"changed": changed})
         return changed
@@ -281,12 +292,9 @@ class Application:
             self.bound_port = int(self.server.server_address[1])
         except OSError as exc:
             if exc.errno in {errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", -1)}:
-                message = (
-                    f"端口 {self.port} 已被占用（SERVICE-009）。"
-                    f"请修改配置 service.port，或关闭占用该端口的进程后重试。"
-                )
+                message = "服务端口已被占用，请更换端口或关闭占用端口的程序后重试"
             else:
-                message = f"无法监听 {self.host}:{self.port}：{exc}"
+                message = "服务启动失败，请查看运行日志"
             self.logger.error(
                 "bind failed",
                 extra={"host": self.host, "port": self.port, "errno": exc.errno, "error": str(exc)},
@@ -297,6 +305,8 @@ class Application:
         self._install_signal_handlers()
         assert self.scheduler is not None
         self.scheduler.start()
+        if self.assets is not None:
+            self.assets.start()
 
         self.logger.info(
             "service ready",
@@ -329,6 +339,8 @@ class Application:
             return
         self._shutdown_done = True
         self.logger.info("shutting down", extra={"reason": reason})
+        if self.assets is not None:
+            self.assets.stop()
         if self.scheduler is not None:
             self.scheduler.stop()
         if self.server is not None:

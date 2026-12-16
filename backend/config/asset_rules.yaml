@@ -1,0 +1,71 @@
+# Wayne OS 数字资产分类规则（内置默认，首次启动会复制到数据目录 config/asset_rules.yaml）
+# 按顺序匹配，第一条命中生效；修改数据目录里的规则文件后 1 轮轮询内自动重新分类（无需重启）
+#
+# 字段说明：
+#   path   路径通配（** 匹配任意层级，相对 Obsidian Vault 根目录）
+#   type   类型枚举（英文标识，索引/统计用）
+#   name   分类在前端显示的中文名
+#   icon   分类卡片显示的图标（emoji）
+#   hidden true 表示不在前端展示该分类卡片（默认 false）
+#   seq    前端展示顺序（升序，越小越靠前）；前端最多显示 7 张分类卡片
+rules:
+  - path: "10_Wiki/**"
+    type: "knowledge"
+    name: "知识"
+    icon: "📘"
+    seq: 1
+  - path: "20_Creations/21_长文案/**"
+    type: "article"
+    name: "文案"
+    icon: "📄"
+    seq: 2
+  - path: "20_Creations/22_短视频&图文/**"
+    type: "script"
+    name: "脚本"
+    icon: "📋"
+    seq: 3
+  - path: "20_Creations/23_口播脚本/**"
+    type: "script"
+    name: "脚本"
+    icon: "📋"
+    seq: 99
+  - path: "20_Creations/25_摄影日记/**"
+    type: "photography_note"
+    name: "摄影日记"
+    icon: "📷"
+    seq: 4
+  - path: "30_Life/33_日记/**"
+    type: "diary"
+    name: "日记"
+    icon: "📓"
+    seq: 5
+  - path: "00_Inbox/03_Fleeting_Notes/**"
+    type: "idea"
+    name: "灵感"
+    icon: "💡"
+    seq: 6
+  - path: "00_Inbox/01_Raw_Materials/**"
+    type: "raw_material"
+    name: "素材"
+    icon: "🖼"
+    seq: 10
+  - path: "**/Attachments/**"
+    type: "raw_material"
+    name: "素材"
+    icon: "🖼"
+    seq: 10
+  - path: "50_work/51_projects/公众号文案/**"
+    type: "article"
+    name: "文案"
+    icon: "📄"
+    seq: 2
+  - path: "00_Inbox/04_Clippings/**"
+    type: "raw_material"
+    name: "素材"
+    icon: "🖼"
+    seq: 10
+  - path: "**"
+    type: "other"
+    name: "其他"
+    icon: "📁"
+    seq: 99

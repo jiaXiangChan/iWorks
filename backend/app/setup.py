@@ -39,38 +39,42 @@ MIN_PYTHON = (3, 9)
 #: 旧 settings.yaml 顶层键 → 新配置字段。只映射语义确定、可自动校验的键。
 LEGACY_KEY_MAP: dict[str, tuple[str, str]] = {
     "vault_path": ("workspace.vault_path", "Obsidian Vault 路径"),
+    "ignore_dirs": ("workspace.ignore_dirs", "Vault 忽略目录"),
     "port": ("service.port", "服务端口"),
     "vault_poll_seconds": ("polling.vault_poll_seconds", "Vault 轮询间隔"),
     "rules_poll_seconds": ("tasks.vault_index.interval_seconds", "规则轮询 → Vault 索引间隔"),
     "auto_refresh_seconds": ("polling.auto_refresh_seconds", "界面自动刷新间隔"),
 }
 
-#: 认得但不自动迁移的键：给出原因，避免用户误以为「迁移丢了配置」。
+#: 认得但不自动迁移的键：统一返回用户可理解的说明，技术原因只留文档。
+_LEGACY_DEFERRED_REASON = "当前版本暂不支持自动迁移，可稍后手动设置"
 LEGACY_KEY_DEFERRED: dict[str, str] = {
-    "ignore_dirs": "索引忽略目录属 Phase 4 索引模块配置，随扫描模块一起迁移",
-    "scan_on_start": "启动即扫描依赖索引模块，随 Phase 4 迁移",
-    "task_write_path": "任务写入路径属 Phase 4 文件落点配置",
-    "wx_spec_path": "公众号排版规范路径属内容模块（Phase 4）",
-    "learn_lessons_path": "学习模块路径（Phase 4）",
-    "learn_system_path": "学习模块路径（Phase 4）",
-    "learn_calendar": "学习模块日历（Phase 4）",
-    "learn_forget_days": "学习模块遗忘曲线参数（Phase 4）",
-    "briefing_time": "今日简报定时任务尚未迁移（Phase 4）",
-    "plan_sync_time": "计划同步定时任务尚未迁移（Phase 4）",
-    "photo_sync_time": "摄影同步定时任务尚未迁移（Phase 4）",
-    "photo_calendar": "摄影日历筛选（Phase 4）",
-    "photo_keywords": "摄影关键词筛选（Phase 4）",
-    "photo_platforms": "摄影发布平台（Phase 4）",
-    "calendar_sync_seconds": "日历同步间隔（Phase 4）",
-    "calendar_start_date": "日历同步范围（Phase 4）",
-    "calendar_end_date": "日历同步范围（Phase 4）",
-    "calendar_names": "日历白名单（Phase 4）",
-    "calendar_forward_days": "日历前瞻天数（Phase 4）",
-    "event_write_calendar": "日历写入目标（Phase 4）",
-    "task_append_date": "任务落盘格式（Phase 4）",
-    "content_center_types": "内容中心分类（Phase 4）",
-    "ai": "大模型密钥与供应商配置不进新版配置，后续版本单独管理",
-    "share": "分享服务配置（附属服务未迁移）",
+    key: _LEGACY_DEFERRED_REASON
+    for key in (
+        "scan_on_start",
+        "task_write_path",
+        "wx_spec_path",
+        "learn_lessons_path",
+        "learn_system_path",
+        "learn_calendar",
+        "learn_forget_days",
+        "briefing_time",
+        "plan_sync_time",
+        "photo_sync_time",
+        "photo_calendar",
+        "photo_keywords",
+        "photo_platforms",
+        "calendar_sync_seconds",
+        "calendar_start_date",
+        "calendar_end_date",
+        "calendar_names",
+        "calendar_forward_days",
+        "event_write_calendar",
+        "task_append_date",
+        "content_center_types",
+        "ai",
+        "share",
+    )
 }
 
 _FIELD_RANGES: dict[str, tuple[int, int]] = {
@@ -246,15 +250,14 @@ def run_checks(app: "Application") -> dict[str, Any]:
 
 
 def _check_python() -> Check:
-    version = "%d.%d.%d" % sys.version_info[:3]
     if sys.version_info[:2] >= MIN_PYTHON:
-        return Check("python_runtime", "Python 运行环境", "ok", f"Python {version}")
+        return Check("python_runtime", "运行环境", "ok", "运行环境正常")
     return Check(
         "python_runtime",
-        "Python 运行环境",
+        "运行环境",
         "fail",
-        f"Python {version} 低于最低要求 {MIN_PYTHON[0]}.{MIN_PYTHON[1]}",
-        f"安装 Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+，或用安装包内置运行时重装",
+        "运行环境未达到最低要求",
+        "请重新安装应用，使用安装包内置的运行环境",
     )
 
 
@@ -267,12 +270,12 @@ def _check_layout() -> Check:
     if missing:
         return Check(
             "program_layout",
-            "程序文件完整",
+            "程序文件",
             "fail",
-            "缺少 " + "、".join(missing),
+            "程序文件不完整",
             "安装包可能不完整，建议重新安装",
         )
-    return Check("program_layout", "程序文件完整", "ok", f"程序目录 {BACKEND_ROOT}")
+    return Check("program_layout", "程序文件", "ok", "程序文件完整")
 
 
 def _check_frontend(app: "Application") -> Check:
@@ -282,20 +285,20 @@ def _check_frontend(app: "Application") -> Check:
     if not base.is_dir():
         return Check(
             "frontend_assets",
-            "前端工作台资源",
+            "界面资源",
             "fail",
-            f"目录不存在：{base}",
-            "确认安装包内含 frontend 目录，或设置 IWORKS_FRONTEND_DIR",
+            "界面资源不完整",
+            "建议重新安装应用",
         )
     if missing:
         return Check(
             "frontend_assets",
-            "前端工作台资源",
+            "界面资源",
             "fail",
-            "缺少 " + "、".join(missing),
-            "前端资源不完整，浏览器会打开空白页，建议重新安装",
+            "界面资源不完整",
+            "建议重新安装应用",
         )
-    return Check("frontend_assets", "前端工作台资源", "ok", f"资源目录 {base}")
+    return Check("frontend_assets", "界面资源", "ok", "界面资源完整")
 
 
 def _check_data_dir(app: "Application") -> Check:
@@ -303,30 +306,30 @@ def _check_data_dir(app: "Application") -> Check:
     if not base.is_dir():
         return Check(
             "data_directory",
-            "用户数据目录",
+            "数据目录",
             "fail",
-            f"目录不存在：{base}",
-            "检查磁盘权限，或以当前用户重新启动",
+            "数据目录不可用",
+            "请检查磁盘权限，或以当前用户重新启动应用",
         )
     probe = app.paths.cache_dir / f".iworks-probe-{os.getpid()}"
     try:
         probe.write_text("ok", encoding="utf-8")
         probe.unlink()
-    except OSError as exc:
+    except OSError:
         return Check(
             "data_directory",
-            "用户数据目录",
+            "数据目录",
             "fail",
-            f"无法写入：{exc}",
-            "数据目录只读会让配置与数据库全部失效，需修正目录权限",
+            "数据目录不可写",
+            "请检查数据目录权限",
         )
     writable = os.access(base, os.W_OK)
     return Check(
         "data_directory",
-        "用户数据目录",
+        "数据目录",
         "ok" if writable else "warn",
-        str(base),
-        "" if writable else "目录本身不可写，子目录可用时功能不受影响",
+        "数据目录可读写" if writable else "部分目录不可写",
+        "" if writable else "部分功能可能受影响，请检查目录权限",
     )
 
 
@@ -337,20 +340,20 @@ def _check_database(app: "Application") -> Check:
     if health != "ok":
         return Check(
             "database",
-            "SQLite 数据库",
+            "数据文件",
             "fail",
-            f"完整性检查未通过：{health}",
-            "备份后重建数据库：删除 database/iworks.sqlite（配置会回到默认值）",
+            "数据文件完整性检查未通过",
+            "请先备份数据，再联系支持处理",
         )
     if version < SCHEMA_VERSION:
         return Check(
             "database",
-            "SQLite 数据库",
+            "数据文件",
             "warn",
-            f"schema v{version}，当前程序需要 v{SCHEMA_VERSION}",
-            "下次启动会自动升级",
+            "数据文件需要更新",
+            "下次启动时会自动处理",
         )
-    return Check("database", "SQLite 数据库", "ok", f"schema v{version} · {app.paths.database_path}")
+    return Check("database", "数据文件", "ok", "数据文件可正常使用")
 
 
 def _check_logs(app: "Application") -> Check:
@@ -358,19 +361,18 @@ def _check_logs(app: "Application") -> Check:
     if not directory.is_dir():
         return Check(
             "logs",
-            "日志目录",
+            "日志",
             "fail",
-            f"目录不存在：{directory}",
-            "日志不可写会导致排查困难，检查数据目录权限",
+            "日志目录不可用",
+            "请检查数据目录权限",
         )
     try:
         probe = directory / f".probe-{os.getpid()}"
         probe.write_text("ok", encoding="utf-8")
         probe.unlink()
-    except OSError as exc:
-        return Check("logs", "日志目录", "fail", f"无法写入：{exc}", "检查数据目录权限")
-    size = app.paths.log_path.stat().st_size if app.paths.log_path.is_file() else 0
-    return Check("logs", "日志目录", "ok", f"{directory}（backend.log {size} 字节）")
+    except OSError:
+        return Check("logs", "日志", "fail", "日志目录不可写", "请检查数据目录权限")
+    return Check("logs", "日志", "ok", "日志可正常写入")
 
 
 def _check_token(app: "Application") -> Check:
@@ -378,21 +380,21 @@ def _check_token(app: "Application") -> Check:
     if not path.is_file():
         return Check(
             "token",
-            "访问令牌",
+            "安全令牌",
             "fail",
-            f"令牌文件不存在：{path}",
-            "重启服务会自动重新生成；若持续失败，检查 config 目录权限",
+            "安全令牌不可用",
+            "重启服务后会自动生成；若持续失败，请重新安装应用",
         )
     mode = stat.S_IMODE(path.stat().st_mode)
     if mode & 0o077:
         return Check(
             "token",
-            "访问令牌",
+            "安全令牌",
             "warn",
-            f"权限过宽：{mode:o}",
-            "应为 600（仅本人可读）。重启服务会自动收紧",
+            "安全令牌权限需要收紧",
+            "重启服务后会自动修正",
         )
-    return Check("token", "访问令牌", "ok", f"权限 {mode:o}（仅本人可读）")
+    return Check("token", "安全令牌", "ok", "已设置安全访问限制")
 
 
 def _check_port(app: "Application") -> Check:
@@ -409,12 +411,12 @@ def _check_port(app: "Application") -> Check:
     if occupied:
         return Check(
             "local_port",
-            "本地端口",
+            "服务端口",
             "warn",
-            f"{port} 已被监听",
-            "若同时开着另一个 Wayne OS 实例，先退出它；否则在设置里换一个端口",
+            "端口已被占用",
+            "请关闭占用端口的程序，或在设置中更换端口",
         )
-    return Check("local_port", "本地端口", "ok", f"{port} 可用（127.0.0.1）")
+    return Check("local_port", "服务端口", "ok", "端口可用")
 
 
 # ---------------------------------------------------------------- APP-005 旧配置
@@ -489,7 +491,7 @@ def scan_legacy() -> dict[str, Any]:
         "candidates": candidates,
         "source": source,
         "note": (
-            "旧配置只读取不修改；Vault 内文件不会被移动或复制（TAS 7.1）"
+            "旧配置只读取不修改；Vault 内文件不会被移动或复制"
             if source
             else "未发现旧版本配置，可跳过此步"
         ),
@@ -509,21 +511,21 @@ def read_legacy_settings(path: Path) -> tuple[dict[str, Any], list[str]]:
     notes: list[str] = []
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        return {}, [f"读取失败：{exc}"]
+    except OSError:
+        return {}, ["旧配置读取失败，请检查文件权限或重新选择文件"]
 
     if path.suffix.lower() == ".json":
         try:
             data = json.loads(text)
-        except json.JSONDecodeError as exc:
-            return {}, [f"JSON 解析失败：{exc}"]
+        except json.JSONDecodeError:
+            return {}, ["旧配置格式不正确，无法自动读取"]
         if not isinstance(data, dict):
-            return {}, ["旧配置顶层不是对象"]
+            return {}, ["旧配置格式不正确，无法自动读取"]
         return data, notes
 
     data = _parse_flat_yaml(text)
     if not data:
-        notes.append("未从 YAML 中读到任何顶层键")
+        notes.append("未读取到可迁移的配置项")
     return data, notes
 
 
@@ -633,7 +635,7 @@ def plan_legacy_import(settings: dict[str, Any], source: Path) -> dict[str, Any]
             "readable": readable,
         }
         if not path.is_dir():
-            warnings.append({"field": "workspace.vault_path", "message": f"Vault 路径不存在：{vault}"})
+            warnings.append({"field": "workspace.vault_path", "message": "资料目录不存在，请重新选择"})
 
     return {
         "source": str(source),
@@ -664,6 +666,14 @@ def _coerce(field_name: str, value: Any) -> tuple[Any, str, str]:
             return None, "路径为空", ""
         return text, "", ""
 
+    if field_name == "workspace.ignore_dirs":
+        if not isinstance(value, list):
+            return None, "不是目录列表", ""
+        items = [str(item).strip() for item in value if str(item).strip()]
+        if not items:
+            return None, "旧配置里为空", ""
+        return items, "", ""
+
     limits = _FIELD_RANGES.get(field_name)
     if limits is not None:
         try:
@@ -672,9 +682,9 @@ def _coerce(field_name: str, value: Any) -> tuple[Any, str, str]:
             return None, f"不是整数：{value!r}", ""
         low, high = limits
         if number < low:
-            return low, "", f"旧值 {number} 低于新版本下限，已调整为 {low}"
+            return low, "", f"数值低于允许范围，已调整为 {low}"
         if number > high:
-            return high, "", f"旧值 {number} 高于新版本上限，已调整为 {high}"
+            return high, "", f"数值高于允许范围，已调整为 {high}"
         return number, "", ""
 
     return value, "", ""

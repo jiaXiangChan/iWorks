@@ -21,6 +21,7 @@ from app import APP_NAME, APP_SLUG, APP_VERSION
 from app import settings as settings_module
 from app import setup as setup_module
 from app.errors import ApiError
+from services.assets import AssetNotFound, AssetUnavailable
 
 if TYPE_CHECKING:
     from app.application import Application
@@ -370,4 +371,98 @@ def complete_onboarding(app: "Application", request: ApiRequest, params: dict[st
     source = str(body.get("source") or "app").strip()[:32] or "app"
     state = app.complete_onboarding(source=source)
     return ApiResponse.json({"onboarding": state})
+
+
+# ---------------------------------------------------------------- 数字资产（资产中心）
+
+
+def _asset_center(app: "Application"):
+    center = app.assets
+    if center is None:
+        raise ApiError(503, "assets_unavailable", "数字资产服务尚未就绪")
+    return center
+
+
+def _int_query(request: ApiRequest, name: str, default: int, *, low: int, high: int) -> int:
+    raw = request.query_one(name)
+    if raw is None or raw == "":
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ApiError(400, "invalid_query", f"参数 {name} 必须是整数") from None
+    return max(low, min(high, value))
+
+
+def assets_stats(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    return ApiResponse.json(_asset_center(app).stats())
+
+
+def assets_meta(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    return ApiResponse.json(_asset_center(app).meta())
+
+
+def assets_list(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    center = _asset_center(app)
+    type_filter = (request.query_one("type") or "").strip()
+    page = _int_query(request, "page", 1, low=1, high=1_000_000)
+    page_size = _int_query(request, "pageSize", 50, low=1, high=200)
+    return ApiResponse.json(center.list_assets(type_filter, page=page, page_size=page_size))
+
+
+def assets_notes(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    return ApiResponse.json(_asset_center(app).list_notes())
+
+
+def assets_scan(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    center = _asset_center(app)
+    result = center.full_scan()
+    app.logger.info("asset full scan completed", extra=result)
+    return ApiResponse.json(result)
+
+
+def asset_content(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    center = _asset_center(app)
+    try:
+        payload = center.read_content(params["asset_id"])
+    except AssetNotFound as exc:
+        raise ApiError(404, "asset_not_found", "资产不存在") from exc
+    except AssetUnavailable as exc:
+        raise ApiError(404, "file_not_found", str(exc) or "文件不存在") from exc
+    return ApiResponse.json(payload)
+
+
+def asset_note_get(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    center = _asset_center(app)
+    try:
+        payload = center.get_note(params["asset_id"])
+    except AssetNotFound as exc:
+        raise ApiError(404, "asset_not_found", "资产不存在") from exc
+    return ApiResponse.json(payload)
+
+
+def asset_note_put(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    center = _asset_center(app)
+    body = request.json()
+    content = body.get("content", "")
+    if not isinstance(content, str):
+        raise ApiError(422, "invalid_content", "备注内容必须是文本")
+    if len(content) > 20000:
+        raise ApiError(422, "content_too_long", "备注内容过长（最多 20000 字）")
+    try:
+        payload = center.save_note(params["asset_id"], content)
+    except AssetNotFound as exc:
+        raise ApiError(404, "asset_not_found", "资产不存在") from exc
+    return ApiResponse.json(payload)
+
+
+def asset_open(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    center = _asset_center(app)
+    try:
+        center.open_in_obsidian(params["asset_id"])
+    except AssetNotFound as exc:
+        raise ApiError(404, "asset_not_found", "资产不存在") from exc
+    except AssetUnavailable as exc:
+        raise ApiError(409, "open_failed", str(exc) or "打开失败") from exc
+    return ApiResponse.json({"opened": True})
 
