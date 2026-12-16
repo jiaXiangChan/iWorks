@@ -633,12 +633,24 @@ struct PermissionsPage: View {
                     Spacer(minLength: 8)
                     StatusChip(text: model.calendarPermission.title, tint: calendarTint)
                 }
-                CaptionNote(text: "用于读取系统日历中的安排；拒绝授权不影响其他功能。")
+                CaptionNote(text: model.calendarPermission.guidance)
                 HStack(spacing: 8) {
-                    Button("申请日历权限") {
-                        Task { await model.requestCalendarAccess() }
+                    if model.calendarPermission.canRequest {
+                        Button("申请日历权限") {
+                            Task { await model.requestCalendarAccess() }
+                        }
+                        .buttonStyle(.borderedProminent)
                     }
-                    .buttonStyle(.bordered)
+                    if model.calendarPermission.needsSystemSettings {
+                        Button("打开系统设置") {
+                            CalendarManager.openSystemSettings()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Button("重新检测") {
+                            Task { await model.refreshPermissions() }
+                        }
+                        .buttonStyle(.bordered)
+                    }
                     Spacer(minLength: 0)
                 }
             }

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import SwiftUI
 
@@ -65,6 +66,7 @@ final class AppModel: ObservableObject {
     private var launcherSettings: RuntimePaths.LauncherSettings
     private var onboardingWindow: NSWindow?
     private var onboardingAutoShown = false
+    private var cancellables = Set<AnyCancellable>()
 
     init() {
         let settings = RuntimePaths.loadLauncherSettings()
@@ -73,8 +75,30 @@ final class AppModel: ObservableObject {
         host = PythonHost(port: settings.port)
         startupState = StartupManager.state
         calendarPermission = CalendarManager.currentStatus()
+        observePermissions()
 
         Task { await bootstrap() }
+    }
+
+    /// 监听日历授权变化与 App 重新激活（用户从系统设置返回时刷新权限状态）。
+    private func observePermissions() {
+        NotificationCenter.default.publisher(for: CalendarManager.permissionDidChangeNotification)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                Task { @MainActor in
+                    self.applyCalendarPermission(CalendarManager.currentStatus())
+                }
+            }
+            .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                Task { @MainActor in
+                    await self.refreshPermissions()
+                }
+            }
+            .store(in: &cancellables)
     }
 
     // MARK: - 派生展示
@@ -497,9 +521,21 @@ final class AppModel: ObservableObject {
     }
 
     func refreshPermissions() async {
+        await Task.yield()
         startupState = StartupManager.state
-        calendarPermission = CalendarManager.currentStatus()
+        applyCalendarPermission(CalendarManager.currentStatus())
         notificationStatus = NotificationManager.statusTitle(await NotificationManager.authorizationStatus())
+    }
+
+    /// 更新日历授权状态；从未授权变为可用时立即补同步一次日程。
+    private func applyCalendarPermission(_ status: CalendarManager.Permission) {
+        let previous = calendarPermission
+        if calendarPermission != status {
+            calendarPermission = status
+        }
+        if !previous.isUsable, status.isUsable, host.isRunning {
+            calendarAgent.syncSnapshotNow(client: client)
+        }
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
@@ -522,10 +558,16 @@ final class AppModel: ObservableObject {
     }
 
     func requestCalendarAccess() async {
+        let wasUsable = calendarPermission.isUsable
         let granted = await CalendarManager.requestAccess()
-        calendarPermission = CalendarManager.currentStatus()
-        if !granted {
-            serviceMessage = "日历权限未授予；其他功能不受影响"
+        let status = CalendarManager.currentStatus()
+        applyCalendarPermission(status)
+        if granted || status.isUsable {
+            serviceMessage = wasUsable ? "日历权限已授权" : "日历权限已授予，正在同步系统日历"
+            lastError = nil
+        } else {
+            serviceMessage = status.guidance
+            lastError = nil
         }
     }
 

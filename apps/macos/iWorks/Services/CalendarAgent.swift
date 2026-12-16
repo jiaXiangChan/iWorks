@@ -6,8 +6,9 @@ import Foundation
 /// 后端坚持零三方依赖（不引入 PyObjC），系统日历的读取与创建统一由桌面端执行：
 /// - 服务运行期间长轮询 `GET /api/calendar/agent/next?wait=15` 领取 `sync` / `create_event` 命令，
 ///   执行后回传 `POST /api/calendar/agent/result`；等待方（浏览器点同步 / 新建事件）在超时前拿到结果；
+/// - 手动触发的命令（同步 / 新建）若尚未授权且系统尚未询问过，先触发系统日历授权提示，授权成功后继续执行；
 /// - 按后端下发的同步范围与间隔（`sync` 提示）自动上传日程快照 `POST /api/calendar/snapshot`，
-///   启动后立即同步一次，之后按间隔（最低 60 秒）周期同步；
+///   启动后立即同步一次，之后按间隔（最低 60 秒）周期同步；后台定时同步不主动弹授权提示；
 /// - 未授权时不读取也不写入，只把明确的中文原因回传给命令发起方；假空保护由后端兜底。
 ///
 /// 时间字段沿用后端约定：本地时区字符串 `YYYY-MM-DD HH:MM:SS`。
@@ -15,7 +16,7 @@ import Foundation
 final class CalendarAgent {
 
     enum AgentError: LocalizedError {
-        case unauthorized
+        case unauthorized(String)
         case invalidRequest
         case calendarNotFound(String)
         case noDefaultCalendar
@@ -23,8 +24,8 @@ final class CalendarAgent {
 
         var errorDescription: String? {
             switch self {
-            case .unauthorized:
-                return "日历访问未授权，请在「系统设置 → 隐私与安全性 → 日历」中允许 Wayne OS 访问日历后重试"
+            case .unauthorized(let message):
+                return message
             case .invalidRequest:
                 return "同步范围或事件时间格式不正确"
             case .calendarNotFound(let name):
@@ -40,6 +41,9 @@ final class CalendarAgent {
     /// 长轮询等待秒数（后端单次最多 25 秒，代理在线判定窗口 25 秒）。
     private let pollSeconds = 15
     private var task: Task<Void, Never>?
+    private var quickSyncTask: Task<Void, Never>?
+    private var lastHint: CalendarSyncHint?
+    private var isHandlingCommand = false
 
     var isRunning: Bool { task != nil }
 
@@ -47,6 +51,9 @@ final class CalendarAgent {
 
     func start(client: APIClient) {
         guard task == nil else { return }
+        lastHint = nil
+        quickSyncTask?.cancel()
+        quickSyncTask = nil
         task = Task { [weak self] in
             await self?.runLoop(client: client)
         }
@@ -55,22 +62,38 @@ final class CalendarAgent {
     func stop() {
         task?.cancel()
         task = nil
+        quickSyncTask?.cancel()
+        quickSyncTask = nil
+        lastHint = nil
+        isHandlingCommand = false
+    }
+
+    /// 授权刚通过时立即补一次快照，避免等到下一轮长同步间隔（默认 30 分钟）。
+    /// 正在执行命令时跳过（该命令本身会回传最新日程）。
+    func syncSnapshotNow(client: APIClient) {
+        guard task != nil, !isHandlingCommand, quickSyncTask == nil else { return }
+        guard CalendarManager.currentStatus().isUsable else { return }
+        guard let hint = lastHint else { return }
+        quickSyncTask = Task { [weak self] in
+            await self?.performSnapshot(client: client, start: hint.start, end: hint.end)
+            self?.quickSyncTask = nil
+        }
     }
 
     // MARK: - 主循环
 
     private func runLoop(client: APIClient) async {
-        var hint: CalendarSyncHint?
         var lastSnapshot = Date.distantPast
 
         while !Task.isCancelled {
             // 首次进入先短轮询拿到同步提示（顺带表明代理在线），不必等长轮询结束才做首次同步
-            if hint == nil {
+            if lastHint == nil {
                 do {
                     let initial = try await client.calendarAgentNext(wait: 0)
-                    hint = initial.sync
+                    lastHint = initial.sync
                     if let command = initial.command {
-                        await handle(command, client: client)
+                        let ok = await handle(command, client: client)
+                        if command.type == "sync", ok { lastSnapshot = Date() }
                     }
                 } catch {
                     if Task.isCancelled { break }
@@ -79,23 +102,26 @@ final class CalendarAgent {
                 }
             }
 
-            guard let current = hint else { continue }
+            guard let current = lastHint else { continue }
             let interval = TimeInterval(max(60, min(current.intervalSeconds, 86400)))
             if Date().timeIntervalSince(lastSnapshot) >= interval {
-                lastSnapshot = Date()
-                await performSnapshot(client: client, start: current.start, end: current.end)
+                // 未授权时不发起后台同步，也不推进 lastSnapshot：授权后下一轮或立即补同步
+                if CalendarManager.currentStatus().isUsable {
+                    lastSnapshot = Date()
+                    await performSnapshot(client: client, start: current.start, end: current.end)
+                }
             }
 
             do {
                 let response = try await client.calendarAgentNext(wait: pollSeconds)
-                hint = response.sync
+                lastHint = response.sync
                 if let command = response.command {
-                    if command.type == "sync" { lastSnapshot = Date() }
-                    await handle(command, client: client)
+                    let ok = await handle(command, client: client)
+                    if command.type == "sync", ok { lastSnapshot = Date() }
                 }
             } catch {
                 if Task.isCancelled { break }
-                hint = nil
+                lastHint = nil
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
@@ -103,24 +129,61 @@ final class CalendarAgent {
 
     // MARK: - 命令执行
 
-    private func handle(_ command: CalendarAgentCommand, client: APIClient) async {
+    /// 返回命令是否执行成功（仅用于主循环判断是否需要重置快照计时）。
+    @discardableResult
+    private func handle(_ command: CalendarAgentCommand, client: APIClient) async -> Bool {
+        isHandlingCommand = true
+        defer { isHandlingCommand = false }
         switch command.type {
         case "sync":
             do {
+                try await requestPermissionIfNeeded()
                 let events = try fetchEvents(startText: command.payload?.start, endText: command.payload?.end)
                 _ = try? await client.calendarAgentResult(commandId: command.id, ok: true, result: ["events": events])
+                return true
             } catch {
                 _ = try? await client.calendarAgentResult(commandId: command.id, ok: false, error: message(for: error))
+                return false
             }
         case "create_event":
             do {
+                try await requestPermissionIfNeeded()
                 let info = try createEvent(payload: command.payload)
                 _ = try? await client.calendarAgentResult(commandId: command.id, ok: true, result: info)
+                return true
             } catch {
                 _ = try? await client.calendarAgentResult(commandId: command.id, ok: false, error: message(for: error))
+                return false
             }
         default:
             _ = try? await client.calendarAgentResult(commandId: command.id, ok: false, error: "不支持的任务类型")
+            return false
+        }
+    }
+
+    /// 用户主动触发的日历操作：未申请时弹出系统授权提示；已拒绝 / 受限时返回系统设置指引。
+    private func requestPermissionIfNeeded() async throws {
+        let status = CalendarManager.currentStatus()
+        if status.isUsable { return }
+        if status.canRequest {
+            _ = await CalendarManager.requestAccess()
+        }
+        let latest = CalendarManager.currentStatus()
+        guard latest.isUsable else {
+            throw AgentError.unauthorized(authorizationMessage(for: latest))
+        }
+    }
+
+    private func authorizationMessage(for status: CalendarManager.Permission) -> String {
+        switch status {
+        case .denied, .restricted, .writeOnly:
+            return status.guidance
+        case .notDetermined:
+            return "未授予日历访问权限。请在系统弹出的日历授权提示中允许访问，或前往 Wayne OS Desktop「权限」页申请日历权限后重试。"
+        case .unknown:
+            return "暂时无法确认日历授权状态，请打开 Wayne OS Desktop「权限」页刷新状态后重试。"
+        default:
+            return "日历访问未授权，请在「系统设置 › 隐私与安全性 › 日历」中允许 Wayne OS Desktop 访问日历后重试。"
         }
     }
 
@@ -138,7 +201,10 @@ final class CalendarAgent {
 
     /// 读取 [start, end) 范围内的系统日程（全部日历；按日历名过滤由后端 `calendar.names` 负责）。
     private func fetchEvents(startText: String?, endText: String?) throws -> [[String: Any]] {
-        guard CalendarManager.currentStatus().isUsable else { throw AgentError.unauthorized }
+        let permission = CalendarManager.currentStatus()
+        guard permission.isUsable else {
+            throw AgentError.unauthorized(authorizationMessage(for: permission))
+        }
         guard let start = parseDate(startText), let end = parseDate(endText), start < end else {
             throw AgentError.invalidRequest
         }
@@ -164,7 +230,10 @@ final class CalendarAgent {
 
     /// 在系统日历中新建一条事件（仅创建，不改不删）。
     private func createEvent(payload: CalendarAgentCommand.Payload?) throws -> [String: Any] {
-        guard CalendarManager.currentStatus().isUsable else { throw AgentError.unauthorized }
+        let permission = CalendarManager.currentStatus()
+        guard permission.isUsable else {
+            throw AgentError.unauthorized(authorizationMessage(for: permission))
+        }
         guard let payload else { throw AgentError.invalidRequest }
         let title = (payload.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, let start = parseDate(payload.start) else { throw AgentError.invalidRequest }

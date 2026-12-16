@@ -129,8 +129,9 @@ python3 backend/main.py --port 8899 --data-dir /tmp/iworks-dev --log-level DEBUG
   「管理分类与启动器」维护分类标签（一个应用只能属于一个分类）与启动器组（一键启动整组）；
   数据存 `<数据目录>/launcher/launchers.json` 与 `icons.json`。应用 / 文件 / 文件夹调用由后端 `open` 执行，仅 macOS 可用。
 - **日历**：月视图 + 选中日日程详情，数据读后端缓存 `<数据目录>/calendar/calendar.json`；
-  「同步日程 / 新建事件」经后端命令队列由桌面端原生代理用 EventKit 执行（需要 Wayne OS Desktop 在运行并已授予日历权限），
-  桌面端启动后立即同步一次，并按 `tasks.calendar_sync.interval_seconds`（默认 1800 秒）周期同步；
+  「同步日程 / 新建事件」经后端命令队列由桌面端原生代理用 EventKit 执行（需要 Wayne OS Desktop 在运行）；
+  首次同步 / 新建时若系统尚未询问过会弹出日历授权提示；被拒绝后可在桌面端「权限」页点击「打开系统设置」前往「隐私与安全性 › 日历」开启；
+  桌面端启动后立即同步一次，并按 `tasks.calendar_sync.interval_seconds`（默认 1800 秒）周期同步（后台同步不主动弹授权提示）；
   同步范围由配置 `calendar.start_date / end_date / forward_days` 决定，`calendar.names` 按日历名过滤，`calendar.write_calendar` 指定写入日历（留空用系统默认日历），
   本次读到 0 条而旧缓存非空时默认保留原缓存（假空保护）。
 - 首次启动若新数据目录缺少上述数据文件，会从旧项目 `WayneOS_Data/launcher/`、`WayneOS_Data/calendar/calendar.json` 只读导入一次（原文件不动）。
@@ -147,7 +148,7 @@ open .build/Build/Products/Debug/iWorks.app
 ```
 
 - 生成的 App 是菜单栏应用（`LSUIElement`），无 Dock 图标；启动后自动拉起后端，手动打开时弹出原生主窗口（登录项后台启动不弹窗）。
-- 服务就绪后，桌面端内置的系统日历代理（EventKit）开始长轮询日历命令并周期上传日程快照；未授予日历权限时命令返回明确的中文原因，不影响其他功能。
+- 服务就绪后，桌面端内置的系统日历代理（EventKit）开始长轮询日历命令并周期上传日程快照；已授权时启动即同步，未授权时后台不弹窗、不读写，手动同步 / 新建事件会触发系统授权提示或返回明确的中文原因，不影响其他功能。
 - 退出 App 会同步回收后端子进程（SIGTERM → 3s → SIGKILL）。
 - 构建必须**非沙箱**执行：SwiftUI 宏插件需要写 `~/.swiftpm`（历史踩坑）。
 - `.build/` 是编译产物，可随时删除。
