@@ -130,7 +130,7 @@ final class AppModel: ObservableObject {
         busy = true
         transition = true
         state = .starting
-        serviceMessage = "正在拉起后端服务…"
+        serviceMessage = "正在启动服务…"
         lastError = nil
         defer {
             busy = false
@@ -145,7 +145,7 @@ final class AppModel: ObservableObject {
             lifecycle.recordHealthy()
             userStopped = false
             state = .running
-            serviceMessage = host.attached ? "已接入正在运行的后端实例" : "服务已就绪"
+            serviceMessage = "服务已就绪"
             await refreshStatus()
             await loadConfig()
             await loadSetup()
@@ -167,7 +167,7 @@ final class AppModel: ObservableObject {
         host.stop()
         status = nil
         state = .stopped
-        serviceMessage = attached ? "已断开；该实例由外部启动，进程仍在运行" : "服务已停止"
+        serviceMessage = "服务已停止"
         transition = false
     }
 
@@ -184,7 +184,7 @@ final class AppModel: ObservableObject {
 
     func applyPort() async {
         guard (1024...65535).contains(port) else {
-            lastError = "端口需在 1024–65535 之间（SERVICE-009）"
+            lastError = "端口需在 1024 到 65535 之间"
             return
         }
         launcherSettings.port = port
@@ -239,8 +239,8 @@ final class AppModel: ObservableObject {
         }
 
         state = .restarting
-        serviceMessage = "后端异常退出，\(Int(lifecycle.backoff)) 秒后自动恢复"
-        lastError = "后端进程已退出，正在按策略恢复"
+        serviceMessage = "服务异常中断，\(Int(lifecycle.backoff)) 秒后自动恢复"
+        lastError = "服务已中断，正在自动恢复"
         try? await Task.sleep(nanoseconds: UInt64(lifecycle.backoff * 1_000_000_000))
         guard !userStopped else { return }
         await start()
@@ -369,7 +369,7 @@ final class AppModel: ObservableObject {
         }
         do {
             let result = try await client.exportConfig()
-            configNotice = "配置备份已写入 \(result.path)"
+            configNotice = "配置备份已导出"
             lastError = nil
         } catch {
             configNotice = nil
@@ -518,7 +518,7 @@ final class AppModel: ObservableObject {
         let granted = await CalendarManager.requestAccess()
         calendarPermission = CalendarManager.currentStatus()
         if !granted {
-            serviceMessage = "日历权限未授予；其他功能不受影响（PERM-006）"
+            serviceMessage = "日历权限未授予；其他功能不受影响"
         }
     }
 
@@ -528,7 +528,7 @@ final class AppModel: ObservableObject {
         if granted {
             await NotificationManager.send(title: "Wayne OS Desktop", body: "通知通道已就绪。")
         } else {
-            serviceMessage = "通知权限未授予；其他功能不受影响（PERM-006）"
+            serviceMessage = "通知权限未授予；其他功能不受影响"
         }
     }
 
@@ -550,7 +550,7 @@ final class AppModel: ObservableObject {
     func loadLog() async {
         let url = RuntimePaths.logsDirectory.appendingPathComponent(selectedLog)
         guard let text = try? String(contentsOf: url, encoding: .utf8) else {
-            logText = "日志尚不存在：\(url.path)"
+            logText = "暂无日志记录。"
             return
         }
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)

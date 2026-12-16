@@ -15,8 +15,10 @@ struct APIClient {
         var errorDescription: String? {
             switch self {
             case .server(let message): return message
-            case .transport(let message): return "无法连接本地服务：\(message)"
-            case .decoding(let message): return "响应解析失败：\(message)"
+            case .transport:
+                return "无法连接本地服务，请检查服务状态或重新启动应用。"
+            case .decoding:
+                return "收到的数据格式不正确，请重新启动服务后重试。"
             }
         }
     }

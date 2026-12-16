@@ -6,7 +6,7 @@
 
     <StackPanel Padding="28" Spacing="14">
         <TextBlock Text="Wayne OS Desktop" FontSize="24" FontWeight="SemiBold" />
-        <TextBlock Text="原生管理层 · Phase 3 骨架（未在 Windows 环境验证）" Opacity="0.6" />
+        <TextBlock Text="本地工作管理平台" Opacity="0.6" />
 
         <TextBlock Text="服务状态" FontWeight="SemiBold" Margin="0,8,0,0" />
         <TextBlock x:Name="StatusText" Text="正在检查…" />

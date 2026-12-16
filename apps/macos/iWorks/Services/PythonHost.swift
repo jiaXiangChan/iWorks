@@ -22,18 +22,18 @@ final class PythonHost {
 
         var errorDescription: String? {
             switch self {
-            case .backendMissing(let path):
-                return "找不到后端入口：\(path)。请确认仓库完整，或设置 IWORKS_BACKEND_ROOT。"
+            case .backendMissing(_):
+                return "服务组件不完整，请重新安装应用后重试。"
             case .pythonMissing:
-                return "找不到 python3。请安装 Python 3.9+，或设置 IWORKS_PYTHON 指向解释器。"
+                return "未找到运行环境，请重新安装应用后重试。"
             case .portInUse(let port):
-                return "端口 \(port) 已被其他程序占用（SERVICE-009）。请修改端口后重试。"
-            case .launchFailed(let message):
-                return "后端启动失败：\(message)"
-            case .healthTimeout(let seconds):
-                return "后端在 \(seconds) 秒内未就绪，请查看日志 backend.log。"
+                return "端口 \(port) 已被占用，请更换端口后重试。"
+            case .launchFailed(_):
+                return "服务启动失败，请查看运行日志或重新启动应用。"
+            case .healthTimeout(seconds: _):
+                return "服务启动超时，请稍后重试或查看运行日志。"
             case .alreadyStarting:
-                return "服务正在启动中，已忽略重复启动请求（SERVICE-008）。"
+                return "服务正在启动中，请稍候。"
             }
         }
     }

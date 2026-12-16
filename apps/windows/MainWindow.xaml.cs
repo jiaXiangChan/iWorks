@@ -19,14 +19,18 @@ public sealed partial class MainWindow : Window
         var status = await _service.GetStatusAsync();
         StatusText.Text = status.Error is null
             ? $"{status.State} · 127.0.0.1:{status.Port} · {status.Version ?? "—"}"
-            : $"{status.State} · {status.Error}";
+            : $"{status.State} · 服务异常，请查看运行日志";
         StartupText.Text = _startup.GetStatus().Detail;
     }
 
     private async void OnStart(object sender, RoutedEventArgs e)
     {
         try { await _service.StartAsync(); }
-        catch (Exception ex) { StatusText.Text = ex.Message; }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            StatusText.Text = "启动失败，请查看运行日志";
+        }
         await RefreshAsync();
     }
 
@@ -39,7 +43,11 @@ public sealed partial class MainWindow : Window
     private async void OnRestart(object sender, RoutedEventArgs e)
     {
         try { await _service.RestartAsync(); }
-        catch (Exception ex) { StatusText.Text = ex.Message; }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            StatusText.Text = "重启失败，请查看运行日志";
+        }
         await RefreshAsync();
     }
 

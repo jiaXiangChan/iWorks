@@ -148,7 +148,7 @@ struct DataSourcesPage: View {
                     }
                 }
 
-                CaptionNote(text: "只读写用户选择的目录，不移动、不复制、不删除原始笔记；修改路径前建议先测试连接（DATA-008）。")
+                CaptionNote(text: "只读写你选择的目录，不会移动、复制或删除原始笔记。修改路径前建议先测试连接。")
             }
         }
     }
@@ -194,14 +194,14 @@ struct DataSourcesPage: View {
         Card(title: "轮询与刷新", icon: "clock") {
             VStack(alignment: .leading, spacing: 12) {
                 pollingRow(
-                    label: "Vault 轮询间隔（秒）",
-                    note: "后端扫描 Vault 变更的节奏",
+                    label: "资料检查间隔（秒）",
+                    note: "检查资料变更的频率",
                     value: $model.vaultPollSeconds
                 )
                 Divider()
                 pollingRow(
                     label: "页面自动刷新（秒）",
-                    note: "浏览器工作台轮询状态的最短间隔",
+                    note: "页面内容自动更新的间隔",
                     value: $model.autoRefreshSeconds
                 )
                 Divider()
@@ -224,7 +224,7 @@ struct DataSourcesPage: View {
 
                     Spacer(minLength: 0)
                 }
-                CaptionNote(text: "保存后立即写入本地配置；端口在「iWorks 监控」中修改并自动重启服务（CONFIG-002/003）。")
+                CaptionNote(text: "配置保存后立即生效；端口需在「iWorks 监控」中修改。")
             }
         }
     }
@@ -273,18 +273,7 @@ struct DataSourcesPage: View {
                     Spacer(minLength: 0)
                 }
 
-                let paths = model.systemInfo?.paths ?? [:]
-                VStack(spacing: 8) {
-                    KVRow(label: "用户数据", value: paths["data_dir"] ?? "—", mono: true)
-                    KVRow(label: "配置", value: paths["config_dir"] ?? "—", mono: true)
-                    KVRow(label: "数据库", value: paths["database"] ?? "—", mono: true)
-                    KVRow(label: "日志", value: paths["logs"] ?? "—", mono: true)
-                    KVRow(label: "缓存", value: paths["cache"] ?? "—", mono: true)
-                    KVRow(label: "备份", value: paths["backups"] ?? "—", mono: true)
-                    KVRow(label: "前端资源", value: paths["frontend"] ?? "—", mono: true)
-                }
-
-                CaptionNote(text: "所有配置、首次配置引导、系统信息与日志都在桌面端软件中完成；浏览器只作为工作台展示业务页面。")
+                CaptionNote(text: "可导出备份，或打开数据目录查看保存的文件。")
             }
         }
     }
@@ -359,7 +348,7 @@ struct EnvironmentPage: View {
                 }
 
                 CaptionNote(
-                    text: "三步引导：环境与旧数据 → Vault 实测 → 完成。首次启动未完成时自动弹出；重新打开不会重置首次完成时间（APP-006）。"
+                    text: "三步引导：环境与旧数据 → Vault 实测 → 完成。首次启动时自动打开；重新打开不会改变首次完成时间。"
                 )
             }
         }
@@ -381,13 +370,8 @@ struct EnvironmentPage: View {
                     KVRow(label: "初始化完成", value: AppFormat.dateTime(model.setup?.initCompletedAt), mono: true)
                     KVRow(label: "最近启动", value: AppFormat.dateTime(model.setup?.lastBootAt), mono: true)
                     KVRow(label: "启动次数", value: model.setup.map { "第 \($0.bootCount) 次" } ?? "—")
-                    KVRow(
-                        label: "数据版本",
-                        value: model.setup.map { "schema v\($0.schemaVersion)" } ?? "—",
-                        mono: true
-                    )
                 }
-                CaptionNote(text: "首次启动只做一次：建目录、建库、写配置、生成访问令牌；之后每次启动只累加次数（APP-003）。")
+                CaptionNote(text: "首次启动会完成必要初始化，之后每次启动只记录启动次数。")
             }
         }
     }
@@ -439,7 +423,7 @@ struct EnvironmentPage: View {
                 }
 
                 CaptionNote(
-                    text: "自检只读探测程序文件、数据目录、数据库、日志、令牌权限与端口；失败项不阻断启动，但会在这里标出原因与修复建议（APP-004 / SERVICE-010）。"
+                    text: "自检会检查运行环境并标出需要处理的项目；即使存在未通过项，也可以继续使用软件。"
                 )
             }
         }
@@ -540,7 +524,7 @@ struct EnvironmentPage: View {
                 }
 
                 CaptionNote(
-                    text: "只读取旧项目的 settings.yaml，不修改原文件、不移动 Obsidian 文件；仅映射 Vault 路径、端口与轮询间隔，其余键保持原样（APP-005 / TAS 7.3）。"
+                    text: "只读取旧版本配置，不修改原文件，也不移动 Obsidian 文件；仅导入当前版本支持的项目。"
                 )
             }
         }
@@ -581,7 +565,7 @@ struct PermissionsPage: View {
         PageScroll {
             PageHeader(
                 "权限",
-                subtitle: "登录项自启动、日历与通知的系统授权状态。未授权的权限不会影响其他功能运行（PERM-006）。"
+                subtitle: "登录项自启动、日历与通知的授权状态。未授权的权限不会影响其他功能运行。"
             ) {
                 Button {
                     Task { await model.refreshPermissions() }
@@ -607,7 +591,7 @@ struct PermissionsPage: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("登录时自动启动")
                             .font(.system(size: 13, weight: .medium))
-                        Text("默认关闭，需在此明确开启（START-001…005）")
+                        Text("默认关闭，可在此开启")
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                     }
@@ -649,7 +633,7 @@ struct PermissionsPage: View {
                     Spacer(minLength: 8)
                     StatusChip(text: model.calendarPermission.title, tint: calendarTint)
                 }
-                CaptionNote(text: "EventKit 读取系统日历用于简报与摄影排期；拒绝授权不影响其他模块（PERM-006）。")
+                CaptionNote(text: "用于读取系统日历中的安排；拒绝授权不影响其他功能。")
                 HStack(spacing: 8) {
                     Button("申请日历权限") {
                         Task { await model.requestCalendarAccess() }
@@ -694,7 +678,7 @@ struct LogsPage: View {
         PageScroll {
             PageHeader(
                 "日志",
-                subtitle: "后端运行日志与启动输出（JSON Lines，5MB 轮转、保留 3 份）。"
+                subtitle: "查看服务运行日志和启动记录。"
             ) {
                 Button {
                     Task { await reload() }
@@ -744,7 +728,7 @@ struct LogsPage: View {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(BrandTheme.hairline, lineWidth: 1)
                 )
-                CaptionNote(text: "backend.log 由后端写入，launcher.log 记录子进程启动输出；更多历史日志点「打开日志目录」。")
+                CaptionNote(text: "可在这里查看运行记录，更多历史记录请点「打开日志目录」。")
             }
         }
         .task {
@@ -764,25 +748,6 @@ struct LogsPage: View {
 struct AboutPage: View {
     @ObservedObject var model: AppModel
 
-    private var systemVersion: String {
-        let version = ProcessInfo.processInfo.operatingSystemVersion
-        return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
-    }
-
-    private var architecture: String {
-        var size = 0
-        guard sysctlbyname("hw.machine", nil, &size, nil, 0) == 0, size > 0 else { return "—" }
-        var buffer = [CChar](repeating: 0, count: size)
-        guard sysctlbyname("hw.machine", &buffer, &size, nil, 0) == 0 else { return "—" }
-        return String(cString: buffer)
-    }
-
-    private var backendPlatform: String {
-        guard let info = model.systemInfo else { return "—" }
-        let osVersion = info.platform.osVersion ?? info.platform.machine
-        return "\(info.platform.system) \(osVersion) · \(info.platform.machine)"
-    }
-
     var body: some View {
         PageScroll {
             HStack(alignment: .center, spacing: 16) {
@@ -793,7 +758,7 @@ struct AboutPage: View {
                     Text("版本 \(model.appVersion) · 构建 \(model.appBuild)")
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
-                    Text("原生桌面管理层 + 本地 Python 后端 + 浏览器工作台")
+                    Text("让工作更有条理")
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                 }
@@ -805,43 +770,15 @@ struct AboutPage: View {
                 VStack(spacing: 9) {
                     KVRow(label: "软件名称", value: model.appName)
                     KVRow(label: "版本号", value: "\(model.appVersion)（\(model.appBuild)）", mono: true)
-                    KVRow(label: "Bundle ID", value: Bundle.main.bundleIdentifier ?? "—", mono: true)
-                    KVRow(label: "后端版本", value: model.systemInfo?.app.version ?? "—", mono: true)
-                    KVRow(label: "后端平台", value: backendPlatform, mono: true)
-                    KVRow(
-                        label: "数据版本",
-                        value: model.status.map { "schema v\($0.schemaVersion)" } ?? "—",
-                        mono: true
-                    )
+                    KVRow(label: "服务版本", value: model.systemInfo?.app.version ?? "—", mono: true)
                 }
             }
 
-            Card(title: "运行环境", icon: "cpu") {
+            Card(title: "许可", icon: "shippingbox") {
                 VStack(spacing: 9) {
-                    KVRow(label: "当前系统", value: "macOS \(systemVersion) · \(architecture)")
-                    KVRow(label: "CPU 核心", value: model.systemInfo?.platform.cpuCount.map(String.init) ?? "—")
-                    KVRow(
-                        label: "Python",
-                        value: model.systemInfo?.platform.python ?? RuntimePaths.pythonExecutable?.path ?? "未找到",
-                        mono: true
-                    )
-                    Divider().padding(.vertical, 2)
-                    KVRow(label: "数据目录", value: RuntimePaths.appSupport.path, mono: true)
-                    KVRow(label: "后端目录", value: RuntimePaths.backendRoot?.path ?? "未找到", mono: true)
-                    KVRow(label: "后端入口", value: RuntimePaths.backendEntry?.path ?? "未找到", mono: true)
-                    KVRow(label: "前端资源", value: RuntimePaths.frontendDirectory?.path ?? "未找到", mono: true)
+                    KVRow(label: "开源许可", value: "见项目 LICENSE 文件")
                 }
             }
-
-            Card(title: "依赖与许可", icon: "shippingbox") {
-                VStack(spacing: 9) {
-                    KVRow(label: "第三方依赖", value: "无（仅 Python 标准库 + macOS 系统框架）")
-                    KVRow(label: "更新检查", value: "未接入更新源（本版本不包含在线更新）")
-                    KVRow(label: "开源许可", value: "见仓库 LICENSE")
-                }
-            }
-
-            CaptionNote(text: "需求基线：docs/PRD.md · 技术架构：docs/TAS.md · 接口：docs/API.md")
         }
     }
 }

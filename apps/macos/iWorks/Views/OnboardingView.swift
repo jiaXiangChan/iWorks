@@ -137,7 +137,7 @@ struct OnboardingView: View {
 
     private var welcomeStep: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("首次配置引导共三步：确认运行环境与旧数据 → 指定 Obsidian Vault → 完成。配置只在桌面端软件中操作，浏览器工作台只展示业务页面。")
+            Text("首次配置引导共三步：确认运行环境与旧数据 → 指定 Obsidian Vault → 完成。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -163,7 +163,7 @@ struct OnboardingView: View {
                         checkRow(item)
                     }
                     if let fails = checks.items.first(where: \.isFailure) {
-                        Text("存在未通过项（\(fails.label)）；失败项不阻断继续使用，可稍后在「设置 › 初始化」重新检测。")
+                        Text("存在未通过项（\(fails.label)）；你可以继续使用软件，稍后在「设置 › 运行环境」重新检测。")
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }
@@ -230,7 +230,7 @@ struct OnboardingView: View {
         } else {
             Text("正在扫描旧版本配置…").font(.caption).foregroundStyle(.secondary)
         }
-        Text("只读取旧项目的 settings.yaml，不修改原文件、不移动 Obsidian 文件；仅映射 Vault 路径、端口与轮询间隔（APP-005）。")
+        Text("只读取旧版本配置，不修改原文件，也不移动 Obsidian 文件；仅导入当前版本支持的项目。")
             .font(.caption2)
             .foregroundStyle(.secondary)
     }
@@ -291,7 +291,7 @@ struct OnboardingView: View {
                 }
             }
 
-            Text("必须先点「测试连接」并通过，才能保存并继续（DATA-008）。目录暂时不可访问只提示，不会阻断其他模块运行；可以点「稍后再说」，稍后在桌面端「设置 › 数据源」中继续配置。")
+            Text("请先点「测试连接」并通过，再保存并继续。目录暂时不可访问时会给出提示，但不会影响其他功能；也可以点「稍后再说」，稍后在「设置 › 数据源」中继续配置。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -314,7 +314,7 @@ struct OnboardingView: View {
 
             card {
                 Text("开机自启动").font(.headline)
-                Text("按要求不默认开启。需要随系统登录自动启动时，在桌面端软件的「设置 › 权限」中打开「登录时自动启动」；浏览器无法申请该项授权（START-001…004）。")
+                Text("默认不开启。需要随系统登录自动启动时，可在「设置 › 权限」中打开「登录时自动启动」。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

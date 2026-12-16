@@ -19,11 +19,12 @@ public sealed class StartupManager
             var value = key?.GetValue(ValueName) as string;
             return string.IsNullOrWhiteSpace(value)
                 ? new StartupStatus(false, false, "未开启：登录系统后不会自动启动。")
-                : new StartupStatus(true, false, $"已写入启动项：{value}");
+                : new StartupStatus(true, false, "已开启：登录系统后会自动启动。");
         }
         catch (Exception ex)
         {
-            return new StartupStatus(false, false, $"无法读取启动项：{ex.Message}");
+            System.Diagnostics.Debug.WriteLine(ex);
+            return new StartupStatus(false, false, "无法读取自启动状态，请检查系统设置。");
         }
     }
 

@@ -48,7 +48,7 @@ struct MonitorPage: View {
     private var header: some View {
         PageHeader(
             "iWorks 监控",
-            subtitle: "本地后端服务的运行状态、端口、数据源与版本信息，启停服务也在这里。"
+            subtitle: "本地服务的运行状态、端口与版本信息，启停服务也在这里。"
         ) {
             Button {
                 Task { await model.refreshStatus() }
@@ -129,15 +129,9 @@ struct MonitorPage: View {
                     )
                     Divider().padding(.horizontal, 14)
                     MetricTile(
-                        label: "进程 PID",
-                        value: model.status.map { String($0.pid) } ?? "—",
-                        caption: model.usingExternalInstance ? "外部启动实例" : "由桌面端托管"
-                    )
-                    Divider().padding(.horizontal, 14)
-                    MetricTile(
                         label: "版本",
                         value: "v\(model.appVersion)",
-                        caption: "后端 \(model.systemInfo?.app.version ?? "—")",
+                        caption: "服务 \(model.systemInfo?.app.version ?? "—")",
                         mono: false
                     )
                 }
@@ -147,7 +141,7 @@ struct MonitorPage: View {
                 }
 
                 if model.usingExternalInstance {
-                    CaptionNote(text: "当前后端由外部启动，桌面端只接入：停止只会断开连接，不会结束该进程。")
+                    CaptionNote(text: "当前服务由其他程序启动；停止只会断开连接，不会结束该程序。")
                 }
             }
         }
@@ -201,11 +195,6 @@ struct MonitorPage: View {
                         valueColor: model.status?.schedulerRunning == true ? .primary : .secondary
                     )
                     KVRow(
-                        label: "数据版本",
-                        value: model.status.map { "schema v\($0.schemaVersion)" } ?? "—",
-                        mono: true
-                    )
-                    KVRow(
                         label: "访问令牌",
                         value: model.status.map { $0.tokenRequired ? "已启用" : "未启用" } ?? "—"
                     )
@@ -234,7 +223,7 @@ struct MonitorPage: View {
                         .disabled(model.state.isBusy)
                     }
                     CaptionNote(
-                        text: "仅监听 127.0.0.1；修改端口会写入启动参数并重启后端（SERVICE-009）。工作台地址：\(model.workbenchURL.absoluteString)"
+                        text: "仅本机可访问；修改端口后服务会自动重启。工作台地址：\(model.workbenchURL.absoluteString)"
                     )
                 }
             }
@@ -347,16 +336,9 @@ struct MonitorPage: View {
                     )
                     Divider().padding(.horizontal, 14)
                     MetricTile(
-                        label: "后端版本",
+                        label: "服务版本",
                         value: model.systemInfo?.app.version ?? "—",
-                        caption: "Python 后端服务",
-                        mono: false
-                    )
-                    Divider().padding(.horizontal, 14)
-                    MetricTile(
-                        label: "数据版本",
-                        value: model.status.map { "schema v\($0.schemaVersion)" } ?? "—",
-                        caption: "本地 SQLite",
+                        caption: "本地服务",
                         mono: false
                     )
                     Divider().padding(.horizontal, 14)
@@ -406,7 +388,7 @@ struct MonitorPage: View {
     }
 
     private var platformCaption: String {
-        guard let info = model.systemInfo else { return "等待后端就绪" }
+        guard let info = model.systemInfo else { return "等待服务就绪" }
         let cores = info.platform.cpuCount.map { "\($0) 核" } ?? "—"
         return "\(info.platform.machine) · \(cores)"
     }

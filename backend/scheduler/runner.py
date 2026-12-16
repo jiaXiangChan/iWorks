@@ -144,7 +144,7 @@ class Scheduler:
             raise ApiError(
                 409,
                 "task_not_available",
-                f"任务「{spec.name}」尚未迁移，当前版本只登记不执行",
+                f"「{spec.name}」暂不可用，请稍后再试",
                 {"task_id": task_id},
             )
         self._execute(spec, trigger)
