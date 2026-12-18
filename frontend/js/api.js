@@ -1,77 +1,103 @@
-/* Wayne OS —— 浏览器工作台 API 封装
-   约定：
+/* 功能：Wayne OS 工作台 API 客户端（所有页面共用）
+   约定（沿用原项目 api() 返回形态，适配 iWorks 后端错误信封）：
    - 页面不持有访问令牌，鉴权走同源会话 Cookie（credentials: same-origin）；
-   - 后端成功响应是裸 JSON 对象；失败时返回 {error:{code,message,details}} 信封；
-   - 失败统一抛出 Error（message 取后端中文说明，附带 status / code），调用方只处理成功路径。 */
+   - 成功返回 { ok: true, ...payload }；失败返回 { ok: false, error: 中文说明, status, code }；
+   - 调用方只处理业务分支，不直接处理 fetch 异常。
+   修改日期：2026-12-17
+   修改内容：从旧前端 Promise/throw 封装切换为原 Wayne OS 的 { ok } 返回约定，并补齐资产 / 启动器 / 日历接口表。 */
 
-(function () {
-  'use strict';
+async function api(path, opts = {}) {
+  const options = Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts);
+  const headers = Object.assign({}, options.headers || {});
+  if (options.body !== undefined && headers['Content-Type'] === undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  options.headers = headers;
 
-  async function request(path, options) {
-    const opts = Object.assign({ credentials: 'same-origin', cache: 'no-store' }, options || {});
-    const headers = Object.assign({}, opts.headers || {});
-    if (opts.body !== undefined && headers['Content-Type'] === undefined) {
-      headers['Content-Type'] = 'application/json';
-    }
-    opts.headers = headers;
-
-    let response;
-    try {
-      response = await fetch(path, opts);
-    } catch (networkError) {
-      const error = new Error('无法连接本地服务');
-      error.code = 'network_error';
-      error.cause = networkError;
-      throw error;
-    }
-
-    let payload = null;
-    try {
-      payload = await response.json();
-    } catch (parseError) {
-      payload = null;
-    }
-
-    if (!response.ok) {
-      const envelope = payload && payload.error ? payload.error : {};
-      const error = new Error(envelope.message || `请求失败（HTTP ${response.status}）`);
-      error.status = response.status;
-      error.code = envelope.code || '';
-      error.details = envelope.details;
-      throw error;
-    }
-    return payload;
+  let res;
+  try {
+    res = await fetch(path, options);
+  } catch (e) {
+    return { ok: false, error: '无法连接本地服务', code: 'network_error' };
   }
 
-  function escapeHtml(value) {
-    return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, (ch) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-    }[ch]));
+  let payload = null;
+  try {
+    payload = await res.json();
+  } catch (e) {
+    payload = null;
   }
 
-  /* 轻提示：底部居中胶囊，2.6 秒自动消失；同一时刻只显示一条 */
-  let toastTimer = null;
-  function toast(message) {
-    const text = String(message === null || message === undefined ? '' : message).trim();
-    if (!text) return;
-    let el = document.getElementById('toast');
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'toast';
-      el.className = 'toast';
-      el.setAttribute('role', 'status');
-      el.setAttribute('aria-live', 'polite');
-      document.body.appendChild(el);
-    }
-    el.textContent = text;
-    el.classList.add('is-visible');
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('is-visible'), 2600);
+  if (!res.ok) {
+    const envelope = payload && payload.error ? payload.error : {};
+    return {
+      ok: false,
+      error: envelope.message || `请求失败（HTTP ${res.status}）`,
+      status: res.status,
+      code: envelope.code || '',
+      details: envelope.details,
+    };
   }
+  if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    return Object.assign({ ok: true }, payload);
+  }
+  return { ok: true, data: payload };
+}
 
-  window.iworks = {
-    api: request,
-    toast: toast,
-    escapeHtml: escapeHtml,
-  };
-})();
+const WayneAPI = {
+  health: () => api('/api/health'),
+
+  /* 数字资产（资产中心） */
+  stats: () => api('/api/assets/stats'),
+  meta: () => api('/api/assets/meta'),
+  notesList: () => api('/api/assets/notes'),
+  list: (type = '', page = 1, pageSize = 200) =>
+    api(`/api/assets?type=${encodeURIComponent(type)}&page=${page}&pageSize=${pageSize}`),
+  content: (id) => api(`/api/assets/${encodeURIComponent(id)}/content`),
+  noteGet: (id) => api(`/api/assets/${encodeURIComponent(id)}/note`),
+  notePut: (id, content) =>
+    api(`/api/assets/${encodeURIComponent(id)}/note`, {
+      method: 'PUT',
+      body: JSON.stringify({ content }),
+    }),
+  open: (id) => api(`/api/assets/${encodeURIComponent(id)}/open`, { method: 'POST' }),
+  scan: () => api('/api/assets/scan', { method: 'POST' }),
+
+  /* 系统日历（浏览器只读缓存，同步 / 新建由桌面端代理执行） */
+  calendarEvents: () => api('/api/calendar/events'),
+  calendarSync: () =>
+    api('/api/calendar/sync', { method: 'POST', body: JSON.stringify({}) }),
+  calendarCreateEvent: (body) =>
+    api('/api/calendar/events', { method: 'POST', body: JSON.stringify(body) }),
+};
+
+const LauncherAPI = {
+  list: () => api('/api/launchers'),
+  create: (data) => api('/api/launchers', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id, data) =>
+    api(`/api/launchers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }),
+  remove: (id) => api(`/api/launchers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /* 分类标签 + 启动器组整表保存 */
+  bulkSave: (data) => api('/api/launchers', { method: 'PUT', body: JSON.stringify(data) }),
+  launch: (id) =>
+    api(`/api/launchers/${encodeURIComponent(id)}/launch`, { method: 'POST', body: '{}' }),
+  launchItem: (id, index) =>
+    api(`/api/launchers/${encodeURIComponent(id)}/items/${index}/launch`, {
+      method: 'POST',
+      body: '{}',
+    }),
+  /* 应用池（分类板块与启动器组只存应用 id 引用） */
+  createApp: (data) =>
+    api('/api/launcher-apps', { method: 'POST', body: JSON.stringify(data) }),
+  updateApp: (id, data) =>
+    api(`/api/launcher-apps/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  removeApp: (id) =>
+    api(`/api/launcher-apps/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  launchApp: (id) =>
+    api(`/api/launcher-apps/${encodeURIComponent(id)}/launch`, { method: 'POST', body: '{}' }),
+  fetchIcon: (url) =>
+    api('/api/launcher-apps/fetch-icon', { method: 'POST', body: JSON.stringify({ url }) }),
+};

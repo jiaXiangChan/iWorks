@@ -282,7 +282,14 @@ def _check_layout() -> Check:
 
 def _check_frontend(app: "Application") -> Check:
     base = app.paths.frontend_dir
-    required = ("index.html", os.path.join("css", "app.css"), os.path.join("js", "app.js"))
+    required = (
+        "index.html",
+        os.path.join("css", "style.css"),
+        os.path.join("js", "app.js"),
+        os.path.join("js", "theme.js"),
+        os.path.join("js", "view.js"),
+        os.path.join("page", "briefing.html"),
+    )
     missing = [name for name in required if not (base / name).is_file()]
     if not base.is_dir():
         return Check(

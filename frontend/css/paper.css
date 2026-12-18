@@ -1,0 +1,563 @@
+/* 功能：纸面工作台主题覆写（Design System 01/02/03 Light Mode + Demo 排版）
+ * 实现：排版/结构规则挂 html[data-layout-id="paper"]——照片主题引用纸面排版时
+ *       同样生效；颜色全部走语义变量，随当前皮肤（预设或照片取色）自动适配；
+ *       品牌专属形象（logo 球渐变）保留 html[data-theme-id="paper"] 精确值不外溢。
+ *       暖金仅用于 AI Action（.ai-send）——金是全主题品牌常量，保持字面值。
+ * 创建：2026-09-05
+ * 修改：2026-09-06 01:05:00 对齐 Design System Demo 排版：新增 Space Rail 壳层（88px
+ *       图标轨道）+ 细顶栏、工作区（问候头/AI 命令条/主+右栏栅格）、TODAY 重点卡、
+ *       今日时间线、灵感便签墙、快速启动磁贴；移除已被 paper 视图模块取代的
+ *       briefing-grid--paper 规则与失效的 .nav-item 规则
+ * 修改：2026-09-06 02:10:00 新增无壳分区卡（psection-card：外层无边框无填充 +
+ *       psection-head 标签行，磁贴/时间线行自带边框）；新增 AI/灵感居中弹窗
+ *       （.ai-mask 遮罩与 .ai-panel 卡片的浅色适配）
+ * 修改：2026-09-11 便签墙外层改无壳分区卡（与时间线一致，去白底大卡）；预设规则
+ *       统一调整（用户固化：预设是唯一设计源，禁为照片分叉布局样式）——分区卡加
+ *       内边距 14/18/18、便签恢复四色循环并改固定列宽（宽度随便签数收紧，一行最
+ *       多 4 张）；照片主题仅做薄适配：蒙纱降至 0.2、照片上文字加描影
+ * 修改：2026-09-11 壳层尺寸统一：顶栏 56→80px、Space Rail 88→120px（与 default
+ *       壳层同步调整，用户要求）
+ * 修改：2026-09-11 16:00:39 新增主区中段并排栅格 .pmid-row（今日时间线 + 日历同行，
+ *       时间线自适应、日历沿用侧栏 340px 宽度），窄屏单列折叠（用户要求，对齐设计稿）
+ * 修改：2026-09-11 16:15:31 便签底色由 4 色（变量派生）改用户指定 6 色字面量轮询
+ *       （绿 #5E8C6A / 米 #E4DFD2 / 红 #C0584F / 灰 #B4B2A9 / 橙 #EF9F27 / 紫 #C9C2EE），
+ *       便签内文字与操作图标压深以适配彩色底（用户要求）
+ * 修改：2026-09-11 16:34:35 TODAY 重点卡试改浅紫 #EFEDFB，16:36:14 用户反馈不好看
+ *       已回退——卡底继续走 var(--card) 的通用卡片底（本次无净变更）
+ */
+
+/* ===== Space Rail + 细顶栏（views/paper/view.js 壳层） =====
+ * 修改 2026-09-09：①rail 透明融入画布（无底色无隔线，与主页一整块）；
+ * ②顶栏恢复固定横条并「顶格」——从屏幕最左 0 通栏铺满最顶一格，轨道移到顶栏下方 */
+html[data-layout-id="paper"] .rail {
+  position: fixed; left: 0; top: 80px; bottom: 0; width: 88px; z-index: 40;
+  padding: 16px 12px;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  background: transparent;
+}
+html[data-layout-id="paper"] .rail-nav {
+  display: flex; flex-direction: column; gap: 8px; flex: 1; width: 100%; align-items: center;
+}
+html[data-layout-id="paper"] .rail-item {
+  width: 60px; padding: 8px 0 6px; border-radius: 14px;
+  background: transparent; color: var(--muted); text-decoration: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 10px; font-weight: 500;
+  transition: background 150ms ease, color 150ms ease;
+}
+html[data-layout-id="paper"] .rail-item:hover { background: rgba(var(--primary-rgb), 0.08); color: var(--primary); }
+html[data-layout-id="paper"] .rail-item.active { background: var(--primary); color: var(--cta-text); }
+html[data-layout-id="paper"] .rail-foot {
+  text-align: center; padding-top: 12px; border-top: 1px solid var(--border); width: 100%;
+}
+html[data-layout-id="paper"] .rail-foot .name { font-size: 12px; font-weight: 600; color: var(--text-2); }
+html[data-layout-id="paper"] .rail-foot .motto {
+  font-size: 6.5px; letter-spacing: 0.08em; color: var(--muted); margin-top: 2px; white-space: nowrap;
+}
+
+html[data-layout-id="paper"] .ptopbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 80px; z-index: 50;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 40px;
+  background: var(--shell);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border);
+}
+/* 顶栏品牌署名（对齐 default 顶栏布局：logo + 品牌字左 / 日期中 / 操作右；/ 为强调色暖金） */
+html[data-layout-id="paper"] .pbrand { display: flex; align-items: center; gap: 10px; line-height: 1.2; }
+html[data-layout-id="paper"] .pbrand-logo {
+  width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+  background: var(--primary); color: var(--cta-text);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 16px; user-select: none;
+}
+html[data-layout-id="paper"] .pbrand-name { font-size: 15px; font-weight: 600; letter-spacing: 0.12em; color: var(--text); }
+html[data-layout-id="paper"] .pbrand-slash { color: var(--gold); font-weight: 700; }
+html[data-layout-id="paper"] .pbrand-tagline { font-size: 9px; letter-spacing: 2.2px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+html[data-layout-id="paper"] .ptopbar-actions { display: flex; gap: 8px; }
+html[data-layout-id="paper"] .ptopbar .icon-btn {
+  width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--card); color: var(--text-2);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+html[data-layout-id="paper"] .ptopbar .icon-btn:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+
+/* ================= 照片主题 × 纸面排版：亮色毛玻璃适配 =================
+ * photo 变量集是暗底设计（暗卡 + 亮字 + 暗蒙层），纸面是亮面系统；照片主题引用
+ * 纸面排版时在此把表面/文字系变量重映射为「纸面浅色毛玻璃」——照片经浅色蒙层
+ * 透出，主色 --primary 仍随照片取色（保持照片身份）。
+ * 变量定义在 body 上：比 html 上的主题内联变量作用域更近，可稳定压过；
+ * body::after 蒙层（--photo-veil）同样继承 body 上的定义（2026-09-11） */
+html[data-layout-id="paper"] body[data-theme="photo"] {
+  /* 蒙纱只做可读性兜底，不能罩成主题底色（2026-09-11 用户反馈照片整体发白）：
+   * 0.5 时照片像被主题背景色填充，降到 0.2 让照片以照片为主 */
+  --photo-veil: rgba(247, 245, 240, 0.2);
+  --card: rgba(255, 255, 255, 0.62);
+  --card-strong: rgba(255, 255, 255, 0.85);
+  --card-hover: rgba(255, 255, 255, 0.78);
+  --border: rgba(28, 27, 42, 0.12);
+  --border-strong: rgba(28, 27, 42, 0.26);
+  --shell: rgba(247, 245, 240, 0.55);
+  --shell-2: rgba(247, 245, 240, 0.4);
+  --shell-fab: rgba(255, 255, 255, 0.82);
+  --overlay: rgba(28, 27, 42, 0.05);
+  --overlay-strong: rgba(28, 27, 42, 0.1);
+  --text: #1C1B2A;
+  --text-2: #3A374D;
+  --muted: #5F5C6E;
+  --green: #3C8C68;
+  --green-bg: rgba(60, 140, 104, 0.14);
+  --red: #C0584F;
+  --red-bg: rgba(192, 88, 79, 0.12);
+  --disabled: rgba(28, 27, 42, 0.35);
+}
+/* 照片当画布时 rail 不再透明融入，改轻磨砂承托导航；卡片加背景模糊成真毛玻璃 */
+html[data-layout-id="paper"] body[data-theme="photo"] .rail {
+  background: rgba(247, 245, 240, 0.35);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+}
+html[data-layout-id="paper"] body[data-theme="photo"] .card,
+html[data-layout-id="paper"] body[data-theme="photo"] .shoot-card,
+html[data-layout-id="paper"] body[data-theme="photo"] .launcher-card {
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+}
+/* 便签墙（照片模式）：便签沿用与纸面预设同一套 nth-child 六色循环（2026-09-11
+ * 用户要求颜色设置一致，不在此统一成同色）；毛玻璃仍由外层分区卡统一承载
+ * （逐便签 backdrop 不可靠），彩色底直接透出模糊后的照片 */
+/* 蒙纱降到 0.2 后，直接落在照片上的文字（问候头/分区标签/头部链接）加浅色描影
+ * 保可读——卡片内文字由卡底自承，不在其列 */
+html[data-layout-id="paper"] body[data-theme="photo"] .pheader-title,
+html[data-layout-id="paper"] body[data-theme="photo"] .pheader-sub,
+html[data-layout-id="paper"] body[data-theme="photo"] .psection-label,
+html[data-layout-id="paper"] body[data-theme="photo"] .psection-head .link {
+  text-shadow: 0 1px 6px rgba(255, 255, 255, 0.65), 0 0 2px rgba(255, 255, 255, 0.5);
+}
+
+/* 页面主体避让：顶栏 80px + 侧轨 120px + 内容水平 padding 40px */
+html[data-layout-id="paper"] .page-main {
+  margin-left: 88px;
+  padding: 20px 40px 96px;
+  min-height: 100vh;
+}
+
+/* ===== 工作区：问候头 / AI 命令条 / 栅格 ===== */
+html[data-layout-id="paper"] .pwork { max-width: 1440px; }
+html[data-layout-id="paper"] .pheader { margin: 16px 0 20px; }
+html[data-layout-id="paper"] .pheader-title { font-size: 30px; font-weight: 600; line-height: 1.2; color: var(--text); }
+html[data-layout-id="paper"] .pheader-sub { margin-top: 6px; color: var(--text-2); font-size: 15px; }
+html[data-layout-id="paper"] .pheader-sub strong { color: var(--text); }
+html[data-layout-id="paper"] .pcmdbar-wrap { display: flex; justify-content: center; margin: 8px 0 28px; }
+html[data-layout-id="paper"] .pcmdbar {
+  width: min(640px, 100%); height: 52px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--card);
+  box-shadow: 0 2px 8px rgba(var(--primary-rgb), 0.04);
+  display: flex; align-items: center; gap: 12px; padding: 0 20px;
+  color: var(--muted); font-size: 14px; cursor: pointer; font-family: inherit;
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+html[data-layout-id="paper"] .pcmdbar:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+html[data-layout-id="paper"] .pcmdbar-star { color: var(--gold); font-size: 16px; }
+html[data-layout-id="paper"] .pcmdbar-kbd {
+  margin-left: auto; font-size: 11px; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px;
+}
+html[data-layout-id="paper"] .pgrid {
+  display: grid; grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px; align-items: start;
+}
+html[data-layout-id="paper"] .pcol-main,
+html[data-layout-id="paper"] .pcol-side { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+/* 待办任务卡独占整行：移出主列后作为 .pgrid 直接子项跨主列+侧栏（2026-09-12） */
+html[data-layout-id="paper"] .pgrid > .todo-card { grid-column: 1 / -1; }
+/* 主区中段：今日时间线（主）+ 日历（副）并排——时间线自适应占余量，
+   日历沿用侧栏 340px 宽度（mini 月历按此宽度设计，无需改内部样式） */
+html[data-layout-id="paper"] .pmid-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px; align-items: stretch;
+}
+html[data-layout-id="paper"] .prow { margin-top: 32px; }
+html[data-layout-id="paper"] .psection-label {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.14em;
+  color: var(--muted); text-transform: uppercase; margin-bottom: 12px;
+}
+html[data-layout-id="paper"] .prow-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+
+/* ===== TODAY 重点卡 ===== */
+html[data-layout-id="paper"] .pf-head { align-items: baseline; gap: 12px; }
+html[data-layout-id="paper"] .pf-title { font-size: 22px; font-weight: 600; letter-spacing: 0.01em; }
+html[data-layout-id="paper"] .pf-date { font-size: 12px; font-weight: 400; color: var(--muted); }
+html[data-layout-id="paper"] .pf-tag {
+  margin-left: auto; height: 24px; padding: 0 10px; border-radius: 999px;
+  background: var(--gold); color: #211C50; font-size: 12px; font-weight: 600;
+  display: inline-flex; align-items: center;
+}
+/* 优先级条目 → brief 行：分隔线 + 方形编号 + 左对齐 */
+html[data-layout-id="paper"] .pf-focus .priority-list { margin-top: 4px; }
+html[data-layout-id="paper"] .pf-focus .pri-item {
+  align-items: flex-start; gap: 14px;
+  padding: 13px 2px; border-top: 1px solid var(--border);
+  font-size: 14px; color: var(--text);
+}
+html[data-layout-id="paper"] .pf-focus .pri-item:first-child { border-top: none; }
+html[data-layout-id="paper"] .pf-focus .pri-no {
+  flex-shrink: 0; width: 22px; height: 22px; border-radius: 7px; margin-top: 1px;
+  background: rgba(var(--primary-rgb), 0.08); color: var(--primary);
+  font-size: 11px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+/* ===== 今日时间线 ===== */
+html[data-layout-id="paper"] .ptimeline { display: flex; flex-direction: column; }
+html[data-layout-id="paper"] .tl-event { display: flex; gap: 14px; position: relative; }
+html[data-layout-id="paper"] .tl-when {
+  width: 48px; flex-shrink: 0; text-align: right; padding-top: 12px;
+  color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+html[data-layout-id="paper"] .tl-track { position: relative; width: 8px; flex-shrink: 0; }
+html[data-layout-id="paper"] .tl-track::before {
+  content: ""; position: absolute; left: 50%; transform: translateX(-50%);
+  top: 0; bottom: 0; width: 1px; background: var(--border);
+}
+html[data-layout-id="paper"] .tl-event:first-child .tl-track::before { top: 20px; }
+html[data-layout-id="paper"] .tl-event:last-child .tl-track::before { height: 20px; bottom: auto; }
+html[data-layout-id="paper"] .tl-dot {
+  position: absolute; left: 50%; transform: translateX(-50%); top: 16px;
+  width: 8px; height: 8px; border-radius: 999px; background: var(--primary-2); z-index: 1;
+}
+html[data-layout-id="paper"] .tl-event.now .tl-dot {
+  background: var(--gold); box-shadow: 0 0 0 4px rgba(239, 159, 39, 0.18);
+}
+html[data-layout-id="paper"] .tl-body { flex: 1; min-width: 0; margin: 6px 0; }
+html[data-layout-id="paper"] .tl-card {
+  padding: 10px 14px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--card);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  transition: border-color 150ms ease;
+}
+html[data-layout-id="paper"] .tl-card:hover { border-color: var(--border-strong); }
+html[data-layout-id="paper"] .tl-title { font-size: 14px; font-weight: 500; color: var(--text); }
+html[data-layout-id="paper"] .tl-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
+html[data-layout-id="paper"] .tl-nowtag {
+  flex-shrink: 0; height: 22px; padding: 0 8px; border-radius: 999px;
+  background: var(--gold); color: #211C50; font-size: 11px; font-weight: 600;
+  display: inline-flex; align-items: center;
+}
+/* AI 安排块（calendar="ai-plan"，来自今日重点时段规划）：金虚线卡 + 徽标，与真实日程区分 */
+html[data-layout-id="paper"] .tl-event.ai .tl-card {
+  border: 1px dashed rgba(var(--gold-rgb), 0.55);
+}
+html[data-layout-id="paper"] .tl-aitag {
+  flex-shrink: 0; margin-left: 8px; padding: 1px 7px; border-radius: 999px;
+  background: rgba(var(--gold-rgb), 0.14); color: var(--gold);
+  font-size: 11px; font-weight: 600;
+}
+/* 协作台派活：紫色虚线卡 + 「派活 · 昵称」徽标，与 AI 安排的金色区分（不写 Vault） */
+html[data-layout-id="paper"] .tl-event.assign .tl-card {
+  border: 1px dashed rgba(76, 63, 160, 0.45);
+}
+html[data-layout-id="paper"] .tl-assign-tag {
+  background: rgba(76, 63, 160, 0.12); color: #4a3fa0;
+}
+/* AI 安排块完成勾选：方框 + 金底对勾；完成态整卡降透明、标题划线 */
+html[data-layout-id="paper"] .tl-done {
+  flex-shrink: 0; width: 22px; height: 22px; border-radius: 7px;
+  border: 1.5px solid var(--border-strong); background: transparent;
+  color: transparent; font-size: 13px; font-weight: 700; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: background 150ms ease, border-color 150ms ease;
+}
+html[data-layout-id="paper"] .tl-done:hover { border-color: var(--gold); }
+html[data-layout-id="paper"] .tl-done.done {
+  background: var(--gold); border-color: var(--gold); color: #211C50;
+}
+/* 派活勾选沿用同款方框，完成态取派活的紫色（与 AI 安排的金色区分身份） */
+html[data-layout-id="paper"] .tl-event.assign .tl-done:hover { border-color: #4a3fa0; }
+html[data-layout-id="paper"] .tl-event.assign .tl-done.done {
+  background: #4a3fa0; border-color: #4a3fa0; color: #fff;
+}
+html[data-layout-id="paper"] .tl-event.done .tl-card { opacity: 0.55; }
+html[data-layout-id="paper"] .tl-event.done .tl-title { text-decoration: line-through; }
+
+/* ===== 灵感便签墙 ===== */
+/* 便签墙外层 = 无壳分区卡（views/paper/view.js ideasCard 覆写：与时间线同款，
+ * 外层透明无框，便签小件自带边框底色直接落纸面）；宽度随便签数收紧，
+ * 一行最多 4 张（2026-09-11 用户要求） */
+html[data-layout-id="paper"] .ideas-card {
+  width: fit-content;
+  max-width: 100%;
+}
+/* 固定列宽 flex：便签不分流拉伸，分区随数量收紧、4 张封顶换行；
+ * 上限放在 .pideas 上（不含分区 padding），两种模式下外包都正确 */
+html[data-layout-id="paper"] .ideas-card .pideas {
+  display: flex; flex-wrap: wrap; gap: 12px;
+  max-width: calc(4 * 240px + 3 * 12px);
+}
+html[data-layout-id="paper"] .idea-note {
+  flex: 0 1 240px;
+  padding: 14px; border-radius: 12px; border: 1px solid var(--border);
+  min-height: 110px; display: flex; flex-direction: column;
+  transition: transform 150ms ease, border-color 150ms ease;
+}
+html[data-layout-id="paper"] .idea-note:hover { transform: translateY(-2px); border-color: var(--border-strong); }
+/* 便签 6 色轮询（2026-09-11 用户指定色板：绿/米/红/灰/橙/紫，按 DOM 顺序 6n+k 循环，
+ * 与「一行 4 张封顶」无关——换行不改序号） */
+html[data-layout-id="paper"] .idea-note:nth-child(6n + 1) { background: #5E8C6A; }
+html[data-layout-id="paper"] .idea-note:nth-child(6n + 2) { background: #E4DFD2; }
+html[data-layout-id="paper"] .idea-note:nth-child(6n + 3) { background: #C0584F; }
+html[data-layout-id="paper"] .idea-note:nth-child(6n + 4) { background: #B4B2A9; }
+html[data-layout-id="paper"] .idea-note:nth-child(6n + 5) { background: #EF9F27; }
+html[data-layout-id="paper"] .idea-note:nth-child(6n + 6) { background: #C9C2EE; }
+/* 六色底均为中亮色，便签内文字统一压深（深墨正文 + 半透明墨脚注）：
+ * 不跟随 --text/--muted——浅色预设下 --muted 在灰/橙底上对比不足 */
+html[data-layout-id="paper"] .idea-text { font-size: 13px; line-height: 1.6; flex: 1; color: #1C1B2A; word-break: break-word; white-space: pre-line; }
+html[data-layout-id="paper"] .idea-foot {
+  margin-top: 10px; font-size: 11px; color: rgba(28, 27, 42, 0.62);
+  display: flex; justify-content: space-between; align-items: center;
+}
+html[data-layout-id="paper"] .idea-note .idea-act { color: rgba(28, 27, 42, 0.62); }
+html[data-layout-id="paper"] .idea-note .idea-act:hover { color: #1C1B2A; background: rgba(255, 255, 255, 0.3); }
+html[data-layout-id="paper"] .idea-note .idea-pin { color: rgba(28, 27, 42, 0.45); }
+
+/* ===== 快速启动器 → app 级 8 宫格磁贴（每个启动器内的单个应用一个磁贴） ===== */
+html[data-layout-id="paper"] [data-card="launchers"] .launcher-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 4px;
+}
+html[data-layout-id="paper"] [data-card="launchers"] .app-chip {
+  width: auto; height: auto; min-width: 0; max-width: none; aspect-ratio: 1; padding: 8px 6px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--card);
+  color: var(--text-2); text-decoration: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  font-size: 11px; text-align: center; white-space: normal;
+  transition: background 150ms ease, transform 150ms ease, color 150ms ease;
+}
+html[data-layout-id="paper"] [data-card="launchers"] .app-chip svg { width: 20px; height: 20px; }
+html[data-layout-id="paper"] [data-card="launchers"] .app-chip img { width: 20px; height: 20px; object-fit: cover; border-radius: 5px; }
+/* 启动器页磁贴与大卡片同色（盖过下方 overlay 浅灰叠层，只靠边框区分） */
+html[data-layout-id="paper"] .lc-apps .app-chip { background: var(--card); }
+html[data-layout-id="paper"] [data-card="launchers"] .app-chip span {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html[data-layout-id="paper"] [data-card="launchers"] .app-chip:hover {
+  background: rgba(var(--primary-rgb), 0.08); transform: translateY(-2px); color: var(--primary);
+  border-color: var(--border-strong);
+}
+/* 空态引导（创建启动器）沿用行式磁贴形态 */
+html[data-layout-id="paper"] [data-card="launchers"] .launcher-item {
+  grid-column: 1 / -1;
+}
+
+/* ===== 洞察卡 → NEXT ACTION 风格 ===== */
+html[data-layout-id="paper"] [data-card="insight"] h3 {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--muted);
+}
+
+/* ===== 资产卡 → METRIC 风格（大数字） ===== */
+html[data-layout-id="paper"] [data-card="assets"] .total-row b {
+  font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text);
+}
+
+/* ===== 纸面排版网格（.pwork 内已有专属栅格；旧 briefing-grid--paper 已移除） ===== */
+
+/* 品牌球：纸面专属形象（浅底上深紫渐变），仅纸面皮肤本身，照片主题引用排版时不套用 */
+html[data-theme-id="paper"] .logo-orb {
+  background: radial-gradient(circle, #ECEAF7 0%, #7F77DD 35%, #3C3489 65%, #26215C 90%);
+  box-shadow: 0 0 20px rgba(60, 52, 137, 0.25), inset 0 0 10px rgba(255, 255, 255, 0.5);
+}
+
+/* Space Rail Active = primary 实底（rail-item 已定义；default 壳层的 .nav-item 不出现在纸面排版下） */
+
+/* Card：纸面阴影（02 Card） */
+html[data-layout-id="paper"] .card,
+html[data-layout-id="paper"] .shoot-card,
+html[data-layout-id="paper"] .launcher-card,
+html[data-layout-id="paper"] .theme-panel,
+html[data-layout-id="paper"] .ai-log-modal,
+html[data-layout-id="paper"] .ph-modal,
+html[data-layout-id="paper"] .launcher-modal {
+  box-shadow: 0 2px 8px rgba(var(--primary-rgb), 0.04);
+}
+
+/* 深色主题里的白雾叠层 → 主色浅叠（否则浅底上看不见）
+ * 注意：.app-chip / .lc-apps 已移出本列表——磁贴有自己的 var(--card) 底、
+ * 容器须透明，磁贴间隙才能透出大卡片底色（2026-09-10 用户反馈灰底残留） */
+html[data-layout-id="paper"] .cal-mini-btn,
+html[data-layout-id="paper"] .todo-item,
+html[data-layout-id="paper"] .item,
+html[data-layout-id="paper"] .ph-stat,
+html[data-layout-id="paper"] .ct-stat,
+html[data-layout-id="paper"] .plat-chip,
+html[data-layout-id="paper"] .ct-stage-btn,
+html[data-layout-id="paper"] .ai-provider,
+html[data-layout-id="paper"] .ai-assistant,
+html[data-layout-id="paper"] .progress,
+html[data-layout-id="paper"] .cat-card .cc-bar,
+html[data-layout-id="paper"] .file-list,
+html[data-layout-id="paper"] .preview,
+html[data-layout-id="paper"] .note-textarea,
+html[data-layout-id="paper"] textarea,
+html[data-layout-id="paper"] input[type="text"],
+html[data-layout-id="paper"] input[type="number"],
+html[data-layout-id="paper"] input[type="password"],
+html[data-layout-id="paper"] input[type="date"],
+html[data-layout-id="paper"] input[type="time"],
+html[data-layout-id="paper"] select {
+  background-color: var(--overlay);
+}
+
+html[data-layout-id="paper"] .ai-btn,
+html[data-layout-id="paper"] .markdown-body code {
+  background: var(--overlay-strong);
+}
+
+html[data-layout-id="paper"] .file-row:hover,
+html[data-layout-id="paper"] .launcher-item:hover,
+html[data-layout-id="paper"] .ph-stat:hover,
+html[data-layout-id="paper"] .ct-stat:hover,
+html[data-layout-id="paper"] .bcal-day:hover {
+  background: rgba(var(--primary-rgb), 0.06);
+}
+
+html[data-layout-id="paper"] .file-row.active,
+html[data-layout-id="paper"] .ph-stat.active,
+html[data-layout-id="paper"] .ct-stat.active,
+html[data-layout-id="paper"] .plat-chip.on,
+html[data-layout-id="paper"] .ct-stage-btn.on {
+  background: var(--card-hover);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* Markdown 代码块：柔和底，不用纯黑 */
+html[data-layout-id="paper"] .markdown-body pre {
+  background: var(--bg-deep);
+  border-color: var(--border);
+}
+
+/* AI Action = 暖金（02：全 OS 唯一暖金 CTA；主按钮已是主色实底） */
+html[data-layout-id="paper"] .ai-send:not(.ai-save) {
+  background: linear-gradient(135deg, #EF9F27, #E2921B);
+  color: #1C1B2A;
+}
+html[data-layout-id="paper"] .ai-send:not(.ai-save):hover {
+  box-shadow: 0 4px 12px rgba(239, 159, 39, 0.35);
+}
+
+/* FAB / 面板阴影收敛（浅底不需要重黑影） */
+html[data-layout-id="paper"] .ai-fab,
+html[data-layout-id="paper"] .ai-panel,
+html[data-layout-id="paper"] .theme-mask .theme-panel,
+html[data-layout-id="paper"] .theme-mask .ph-modal,
+html[data-layout-id="paper"] .theme-mask .launcher-modal {
+  box-shadow: 0 8px 28px rgba(var(--primary-rgb), 0.12);
+}
+html[data-layout-id="paper"] .ai-fab:hover {
+  box-shadow: 0 12px 32px rgba(var(--primary-rgb), 0.18), 0 0 0 1px var(--primary);
+}
+
+/* 遮罩：Design System Modal Overlay（中性深，全主题通用） */
+html[data-layout-id="paper"] .theme-mask {
+  background: rgba(17, 16, 29, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* 日历选中日：实心 primary；今日：浅叠 */
+html[data-layout-id="paper"] .bcal-day.selected,
+html[data-layout-id="paper"] .cal-day.selected {
+  background: var(--primary);
+  color: var(--cta-text);
+}
+html[data-layout-id="paper"] .bcal-day.today,
+html[data-layout-id="paper"] .cal-day.today {
+  background: var(--card-hover);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* ===== 响应式 ===== */
+@media (max-width: 1200px) {
+  html[data-layout-id="paper"] .pgrid { grid-template-columns: 1fr; }
+  html[data-layout-id="paper"] .prow-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  html[data-layout-id="paper"] .rail { width: 64px; padding: 12px 8px; }
+  html[data-layout-id="paper"] .rail-item { width: 48px; }
+  html[data-layout-id="paper"] .rail-item span { display: none; }
+  html[data-layout-id="paper"] .rail-foot .motto { display: none; }
+  html[data-layout-id="paper"] .ptopbar { padding: 0 16px; }
+  html[data-layout-id="paper"] .page-main { margin-left: 64px; padding: 20px 16px 96px; }
+  html[data-layout-id="paper"] .prow-grid { grid-template-columns: 1fr; }
+  html[data-layout-id="paper"] .pmid-row { grid-template-columns: 1fr; }
+}
+
+/* ===== AI / 灵感居中弹窗（浅色适配） ===== */
+/* 遮罩：与 theme-mask 同一套中性深 + 模糊 */
+html[data-layout-id="paper"] .ai-mask {
+  background: rgba(17, 16, 29, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+/* 大输入行：纸面上纯透明、无边框（覆盖通用 textarea 浅叠底） */
+html[data-layout-id="paper"] .ai-hero-input {
+  background: transparent;
+  background-color: transparent;
+}
+html[data-layout-id="paper"] .ai-chip {
+  background: var(--overlay);
+  border-color: var(--border-strong);
+}
+html[data-layout-id="paper"] .ai-chip:hover {
+  background: rgba(var(--primary-rgb), 0.06);
+}
+html[data-layout-id="paper"] .ai-close:hover {
+  background: rgba(var(--primary-rgb), 0.06);
+}
+/* 弹窗阴影：浅底柔和（覆盖大卡片旧阴影规则） */
+html[data-layout-id="paper"] .ai-panel {
+  box-shadow: 0 16px 48px rgba(38, 33, 92, 0.18);
+}
+
+/* ===== 无壳分区卡（快速启动器 / 今日时间线 / 便签墙） ===== */
+/* 外层卡去框去填充（views/paper/view.js 的 psection-card 模板），
+   视觉 = 分区标签 + 内部自带边框的小件（磁贴 / 时间线行）；
+   内边距落在预设规则上（2026-09-11 用户固化：预设是唯一设计源，照片模式
+   只是预设 + 照片底图的适配，自动继承同一套布局） */
+html[data-layout-id="paper"] .psection-card {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 14px 18px 18px;
+}
+html[data-layout-id="paper"] .psection-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin-bottom: 12px;
+}
+html[data-layout-id="paper"] .psection-head .psection-label { margin-bottom: 0; }
+html[data-layout-id="paper"] .psection-card .launcher-grid { margin-top: 0; }
+html[data-layout-id="paper"] .plearn { display: flex; flex-direction: column; }
+html[data-layout-id="paper"] .learn-row {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+html[data-layout-id="paper"] .ln-box {
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+html[data-layout-id="paper"] .ln-wcard {
+  background: rgba(var(--primary-rgb), 0.10);
+}
+html[data-layout-id="paper"] .ln-player {
+  background: rgba(var(--primary-rgb), 0.10);
+}
+
+/* 主题面板照片卡「排版」选择器：纸面把 select 重肤为浅底后，.tc-layout 的白字
+ * 会白字白底隐形（涂鸦主题同款问题已在 doodle.css 修），这里同步翻文字色（2026-09-12） */
+html[data-layout-id="paper"] .tc-layout {
+  color: var(--text);
+  border-color: var(--border-strong);
+}

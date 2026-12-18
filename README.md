@@ -77,7 +77,7 @@ iWorks/
 │   ├── config/default.json    # 默认配置（唯一默认值来源）
 │   ├── data/                  # 空占位；运行数据在用户目录
 │   └── main.py                # 统一启动入口
-├── frontend/                  # index.html + css/app.css + js/{app,api,assets,launcher,calendar}.js + vendor/（marked / DOMPurify）
+├── frontend/                  # 分页工作台：index.html（入口跳转）+ page/*.html + css/{style,paper,topbar,calendar}.css + js/{view,theme,theme-boot,app,api}.js + js/controllers/ + views/{default,paper,topbar}/view.js + vendor/（marked / DOMPurify）
 ├── shared/
 │   ├── api-contracts/         # 接口契约说明
 │   └── schemas/               # JSON Schema：配置、服务状态、任务、初始化

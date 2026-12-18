@@ -1,10 +1,11 @@
-/* Wayne OS —— 数字资产（资产中心）页面控制器
-   逻辑移植自原项目 www/js/controllers/assets.js，接口改为 iWorks 的 /api/assets/*：
-   分类统计与分类卡片、文件列表、Markdown 预览、本地备注、在 Obsidian 打开、重新扫描与定时刷新。
-
-   页面只在切换到「数字资产」时激活：首次进入拉取数据，之后每 15s 轻量轮询统计
-   （首轮扫描未完成时 1.5s），发现索引修订号变化才重拉当前列表，避免无意义重绘。 */
-
+/* 功能：数字资产（资产中心）页面控制器
+   实现：沿用原项目 page + views + controllers 分层：视图模板取 WayneView.use('assets').c，
+        接口走 WayneAPI（返回 { ok, ... }）；事件在 #page-root 上委托，主题切换重挂骨架后仍有效。
+        分类统计与分类卡片、文件列表、Markdown 预览、本地备注、在 Obsidian 打开、重新扫描与定时刷新。
+        每 15s 轻量轮询统计（首轮扫描未完成时 1.5s），发现索引修订号变化才重拉当前列表。
+   注意：主题切换会重挂页面骨架，需把预览正文 / 备注输入值 / 提示文案从 state 回填到新 DOM。
+   创建日期：2026-12-17
+   修改内容：从旧 SPA 单页迁移为独立页面控制器，改用 { ok } 接口约定与视图组件模板。 */
 (function () {
   'use strict';
 
@@ -13,48 +14,40 @@
   const POLL_SCANNING_MS = 1500;
   const POLL_ERROR_MS = 5000;
 
+  const V = () => WayneView.use('assets');
+  const esc = (s) => escapeHtml(s);
+
   const state = {
-    active: false,
-    listReady: false,
     statsSig: '',
     lastStats: null,
     labels: {},
     currentType: '',
     currentList: [],
     currentAsset: null,
+    listReady: false,
     listSeq: 0,
     openSeq: 0,
     pollTimer: null,
+    active: false,
+    previewOpen: false,
+    previewHtml: '',
+    pvName: '',
+    pvMeta: '',
+    noteValue: '',
+    noteDisabled: true,
+    noteHint: '',
+    noteBtnDisabled: false,
+    openBtnDisabled: false,
+    scanBtnDisabled: false,
+    scanText: '',
   };
 
   function $(selector) {
     return document.querySelector(selector);
   }
 
-  function api(path, options) {
-    return window.iworks.api(path, options);
-  }
-
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = text;
-    return node;
-  }
-
-  /* ---------------------------------------------------------------- 格式化 */
-
   function pad2(value) {
     return String(value).padStart(2, '0');
-  }
-
-  function fmtTime(ms) {
-    if (!ms) return '—';
-    const date = new Date(ms);
-    if (Number.isNaN(date.getTime())) return '—';
-    const now = new Date();
-    const year = date.getFullYear() === now.getFullYear() ? '' : `${date.getFullYear()}-`;
-    return `${year}${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
   }
 
   function fmtClock(ms) {
@@ -67,13 +60,6 @@
     }
     const year = date.getFullYear() === now.getFullYear() ? '' : `${date.getFullYear()}-`;
     return `${year}${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-  }
-
-  function fmtSize(bytes) {
-    const size = Number(bytes) || 0;
-    if (size < 1024) return `${size} B`;
-    if (size < 1024 * 1024) return `${(size / 1024).toFixed(size < 10240 ? 1 : 0)} KB`;
-    return `${(size / 1024 / 1024).toFixed(1)} MB`;
   }
 
   /* ---------------------------------------------------------------- 统计 / 分类卡 */
@@ -95,58 +81,52 @@
 
     const stateNode = $('#scan-state');
     const dot = $('#scan-dot');
-    if (stateNode) {
-      if (!stats) stateNode.textContent = '等待扫描';
-      else if (!stats.vault_configured) stateNode.textContent = '未配置 Vault';
-      else if (!stats.vault_ready) stateNode.textContent = 'Vault 不可读';
-      else if (!stats.scanned_at) stateNode.textContent = '正在扫描…';
-      else stateNode.textContent = `扫描于 ${fmtClock(stats.scanned_at)}`;
-    }
+    let stateText;
+    if (!stats) stateText = '等待扫描';
+    else if (!stats.vault_configured) stateText = '未配置 Vault';
+    else if (!stats.vault_ready) stateText = 'Vault 不可读';
+    else if (!stats.scanned_at) stateText = '正在扫描…';
+    else stateText = `扫描于 ${fmtClock(stats.scanned_at)}`;
+    if (state.scanText) stateText = state.scanText;
+    if (stateNode) stateNode.textContent = stateText;
     if (dot) {
       dot.classList.toggle('is-idle', !(stats && stats.vault_ready && stats.scanned_at));
       dot.classList.toggle('is-busy', !!(stats && stats.vault_ready && !stats.scanned_at));
     }
+    const scanBtn = $('#scan-btn');
+    if (scanBtn) scanBtn.disabled = !!state.scanBtnDisabled;
   }
 
   function renderCatCards() {
+    const cardBox = $('#cat-cards');
+    if (!cardBox) return;
     const stats = state.lastStats;
-    const box = $('#cat-cards');
-    if (!box) return;
     const visible = Object.entries(state.labels)
       .filter(([, label]) => label && !label.hidden)
       .sort((a, b) => (Number(a[1].seq) || 0) - (Number(b[1].seq) || 0))
       .slice(0, MAX_CAT_CARDS);
 
     const showCards = vaultReady() && visible.length > 0;
-    box.hidden = !showCards;
+    cardBox.hidden = !showCards;
     if (!showCards) {
-      box.replaceChildren();
+      cardBox.innerHTML = '';
       const noteCard = $('#note-card');
       if (noteCard) noteCard.classList.remove('active');
       return;
     }
 
     const total = stats.total || 0;
-    const fragment = document.createDocumentFragment();
-    visible.forEach(([type, label]) => {
+    cardBox.innerHTML = visible.map(([type, label]) => {
       const count = (stats.by_type && stats.by_type[type]) || 0;
-      const pct = total ? Math.round((count / total) * 100) : 0;
-      const card = el('button', `cat-card${state.currentType === type ? ' active' : ''}`);
-      card.type = 'button';
-      card.dataset.type = type;
-      card.append(
-        el('span', 'cc-ico', label.icon || '📁'),
-        el('span', 'cc-name', label.name || type),
-        el('span', 'cc-count', String(count)),
+      return V().c.catCard(
+        type,
+        WayneView.typeIcon(type),
+        label.name || type,
+        count,
+        total,
+        state.currentType === type,
       );
-      const bar = el('span', 'cc-bar');
-      const fill = el('i');
-      fill.style.width = `${pct}%`;
-      bar.appendChild(fill);
-      card.appendChild(bar);
-      fragment.appendChild(card);
-    });
-    box.replaceChildren(fragment);
+    }).join('');
     const noteCard = $('#note-card');
     if (noteCard) noteCard.classList.toggle('active', state.currentType === 'note');
   }
@@ -165,7 +145,7 @@
     }
     notice.hidden = !message;
     noticeText.textContent = message;
-    if (browse) browse.hidden = !!message;
+    if (browse) browse.hidden = !!message || !stats;
     if (message) {
       collapsePreview();
       renderCatCards();
@@ -193,33 +173,26 @@
     }
 
     if (emptyText) {
-      box.replaceChildren(el('div', 'empty', emptyText));
+      box.innerHTML = `<div class="empty">${esc(emptyText)}</div>`;
       return;
     }
 
-    const fragment = document.createDocumentFragment();
-    state.currentList.forEach((asset) => {
-      const row = el('button', `file-row${state.currentAsset && state.currentAsset.id === asset.id ? ' active' : ''}`);
-      row.type = 'button';
-      row.dataset.id = asset.id;
-      const name = el('span', 'fr-name', asset.name);
-      if (asset.has_note) name.appendChild(el('span', 'badge', '备'));
-      const meta = el('span', 'fr-meta', `${fmtTime(asset.mtime)} · ${fmtSize(asset.size)}`);
-      row.append(name, meta);
-      fragment.appendChild(row);
-    });
-    box.replaceChildren(fragment);
+    box.innerHTML = state.currentList.map((asset) => {
+      const active = !!(state.currentAsset && state.currentAsset.id === asset.id);
+      return V().c.fileRow(asset, active);
+    }).join('');
   }
 
   async function loadList(type) {
     const seq = ++state.listSeq;
     let data;
     if (type === 'note') {
-      data = await api('/api/assets/notes');
+      data = await WayneAPI.notesList();
     } else {
-      data = await api(`/api/assets?type=${encodeURIComponent(type)}&page=1&pageSize=200`);
+      data = await WayneAPI.list(type, 1, 200);
     }
     if (seq !== state.listSeq) return;
+    if (!data.ok) throw new Error(data.error || '无法加载列表');
     state.currentList = Array.isArray(data.list) ? data.list : [];
     if (type === 'note') {
       state.currentList.forEach((item) => { item.has_note = true; });
@@ -241,14 +214,15 @@
       state.listReady = true;
       state.currentList = [];
       const box = $('#file-list');
-      if (box) box.replaceChildren(el('div', 'empty', `无法加载列表：${error.message || '请稍后重试'}`));
+      if (box) box.innerHTML = `<div class="empty">${esc(`无法加载列表：${error.message || '请稍后重试'}`)}</div>`;
     }
   }
 
   async function refreshStats() {
-    const results = await Promise.all([api('/api/assets/stats'), api('/api/assets/meta')]);
-    const stats = results[0] || {};
-    const meta = results[1] || {};
+    const [statsRes, metaRes] = await Promise.all([WayneAPI.stats(), WayneAPI.meta()]);
+    if (!statsRes.ok) throw new Error(statsRes.error || '无法读取统计');
+    const stats = statsRes;
+    const meta = metaRes.ok ? metaRes : {};
     const sig = JSON.stringify([
       stats.rev,
       stats.total,
@@ -269,36 +243,78 @@
 
   /* ---------------------------------------------------------------- 预览 / 备注 */
 
+  function showPreviewNotice(message) {
+    const html = `<p class="pv-placeholder">${esc(message)}</p>`;
+    state.previewHtml = html;
+    const body = $('#pv-body');
+    if (body) body.innerHTML = html;
+  }
+
+  function applyPreviewDom() {
+    if (!state.previewOpen || !state.currentAsset) return;
+    const preview = $('#preview');
+    if (preview) preview.hidden = false;
+    const nameNode = $('#pv-name');
+    if (nameNode) nameNode.textContent = state.pvName;
+    const metaNode = $('#pv-meta');
+    if (metaNode) metaNode.textContent = state.pvMeta;
+    const body = $('#pv-body');
+    if (body) body.innerHTML = state.previewHtml;
+    const hint = $('#note-hint');
+    if (hint) hint.textContent = state.noteHint;
+    const input = $('#note-input');
+    if (input) {
+      input.value = state.noteValue;
+      input.disabled = state.noteDisabled;
+    }
+    const noteBtn = $('#btn-note');
+    if (noteBtn) noteBtn.disabled = state.noteBtnDisabled;
+    const openBtn = $('#btn-open');
+    if (openBtn) openBtn.disabled = state.openBtnDisabled;
+  }
+
   function collapsePreview() {
     state.currentAsset = null;
+    state.previewOpen = false;
+    state.previewHtml = '';
+    state.pvName = '';
+    state.pvMeta = '';
+    state.noteValue = '';
+    state.noteDisabled = true;
+    state.noteHint = '';
     state.openSeq += 1;
     const preview = $('#preview');
     if (preview) preview.hidden = true;
     const body = $('#pv-body');
-    if (body) body.replaceChildren();
+    if (body) body.innerHTML = '';
     const hint = $('#note-hint');
     if (hint) hint.textContent = '';
+    const input = $('#note-input');
+    if (input) {
+      input.value = '';
+      input.disabled = true;
+    }
     renderFileList();
-  }
-
-  function showPreviewNotice(message) {
-    const body = $('#pv-body');
-    if (!body) return;
-    body.replaceChildren(el('p', 'pv-placeholder', message));
   }
 
   async function openFile(asset) {
     const seq = ++state.openSeq;
     state.currentAsset = asset;
+    state.previewOpen = true;
+    state.pvName = asset.name;
+    const folder = String(asset.path || '').split('/').slice(0, -1).join('/');
+    state.pvMeta = `${folder || 'Vault 根目录'} · ${fmtTime(asset.mtime)}`;
+    state.noteValue = '';
+    state.noteDisabled = true;
+    state.noteHint = '';
     renderFileList();
 
     const preview = $('#preview');
     if (preview) preview.hidden = false;
     const nameNode = $('#pv-name');
-    if (nameNode) nameNode.textContent = asset.name;
-    const folder = asset.path.split('/').slice(0, -1).join('/');
+    if (nameNode) nameNode.textContent = state.pvName;
     const metaNode = $('#pv-meta');
-    if (metaNode) metaNode.textContent = `${folder || 'Vault 根目录'} · ${fmtTime(asset.mtime)}`;
+    if (metaNode) metaNode.textContent = state.pvMeta;
     const hint = $('#note-hint');
     if (hint) hint.textContent = '';
     const noteInput = $('#note-input');
@@ -309,33 +325,45 @@
     showPreviewNotice('加载中…');
 
     try {
-      const content = await api(`/api/assets/${encodeURIComponent(asset.id)}/content`);
+      const content = await WayneAPI.content(asset.id);
       if (seq !== state.openSeq) return;
-      const raw = content && typeof content.content === 'string' ? content.content : '';
+      if (!content.ok) {
+        showPreviewNotice(content.error || '无法预览该文档');
+        state.noteDisabled = false;
+        if (noteInput) noteInput.disabled = false;
+        return;
+      }
+      const raw = typeof content.content === 'string' ? content.content : '';
       const markdown = raw.replace(/^---\s*\n[\s\S]*?\n---\s*\n?/, '');
-      const body = $('#pv-body');
-      if (!body) return;
+      let html;
       if (markdown) {
         if (window.marked && window.DOMPurify) {
-          body.innerHTML = window.DOMPurify.sanitize(window.marked.parse(markdown, { breaks: true, gfm: true }));
+          html = sanitizedHtml(window.marked.parse(markdown, { breaks: true, gfm: true }));
         } else {
-          body.replaceChildren(el('pre', 'pv-plain', markdown));
+          html = `<pre class="pv-plain">${esc(markdown)}</pre>`;
         }
       } else if (raw) {
-        showPreviewNotice('（无正文，仅 frontmatter）');
+        html = '<p class="pv-placeholder">（无正文，仅 frontmatter）</p>';
       } else {
-        showPreviewNotice((content && content.note) || '（空白文档）');
+        html = `<p class="pv-placeholder">${esc(content.note || '（空白文档）')}</p>`;
       }
+      state.previewHtml = html;
+      const body = $('#pv-body');
+      if (body) body.innerHTML = html;
 
-      const note = await api(`/api/assets/${encodeURIComponent(asset.id)}/note`);
+      const note = await WayneAPI.noteGet(asset.id);
       if (seq !== state.openSeq) return;
-      if (noteInput) {
-        noteInput.value = (note && note.content) || '';
-        noteInput.disabled = false;
+      state.noteValue = note.ok ? (note.content || '') : '';
+      state.noteDisabled = false;
+      const input = $('#note-input');
+      if (input) {
+        input.value = state.noteValue;
+        input.disabled = false;
       }
     } catch (error) {
       if (seq !== state.openSeq) return;
       showPreviewNotice(error.message || '无法预览该文档');
+      state.noteDisabled = false;
       if (noteInput) noteInput.disabled = false;
     }
   }
@@ -347,36 +375,48 @@
     const hint = $('#note-hint');
     const input = $('#note-input');
     if (!input) return;
+    state.noteBtnDisabled = true;
     if (button) button.disabled = true;
-    if (hint) hint.textContent = '保存中…';
+    state.noteHint = '保存中…';
+    if (hint) hint.textContent = state.noteHint;
     try {
-      const result = await api(`/api/assets/${encodeURIComponent(asset.id)}/note`, {
-        method: 'PUT',
-        body: JSON.stringify({ content: input.value }),
-      });
-      if (hint) hint.textContent = result && result.deleted ? '已清空备注' : '已保存';
-      await refreshStats();
-      await loadList(state.currentType, { silent: true });
+      const result = await WayneAPI.notePut(asset.id, input.value);
+      if (!result.ok) {
+        state.noteHint = result.error || '保存失败';
+      } else {
+        state.noteHint = result.deleted ? '已清空备注' : '已保存';
+        state.noteValue = result.deleted ? '' : input.value;
+        if (result.deleted) input.value = '';
+        await refreshStats();
+        await loadList(state.currentType);
+      }
+      if (hint) hint.textContent = state.noteHint;
     } catch (error) {
-      if (hint) hint.textContent = error.message || '保存失败';
+      state.noteHint = error.message || '保存失败';
+      if (hint) hint.textContent = state.noteHint;
     } finally {
+      state.noteBtnDisabled = false;
       if (button) button.disabled = false;
     }
   }
 
-  async function openInObsidian() {
+  async function openCurrentInObsidian() {
     const asset = state.currentAsset;
     if (!asset) return;
     const button = $('#btn-open');
     const hint = $('#note-hint');
+    state.openBtnDisabled = true;
     if (button) button.disabled = true;
-    if (hint) hint.textContent = '正在唤起 Obsidian…';
+    state.noteHint = '正在唤起 Obsidian…';
+    if (hint) hint.textContent = state.noteHint;
     try {
-      await api(`/api/assets/${encodeURIComponent(asset.id)}/open`, { method: 'POST' });
-      if (hint) hint.textContent = '已在 Obsidian 中打开';
+      const r = await WayneAPI.open(asset.id);
+      state.noteHint = r.ok ? '已在 Obsidian 中打开' : (r.error || '打开失败');
     } catch (error) {
-      if (hint) hint.textContent = error.message || '打开失败';
+      state.noteHint = error.message || '打开失败';
     } finally {
+      if (hint) hint.textContent = state.noteHint;
+      state.openBtnDisabled = false;
       if (button) button.disabled = false;
     }
   }
@@ -384,16 +424,26 @@
   async function rescan() {
     const button = $('#scan-btn');
     const stateNode = $('#scan-state');
+    state.scanBtnDisabled = true;
+    state.scanText = '正在重新扫描…';
     if (button) button.disabled = true;
-    if (stateNode) stateNode.textContent = '正在重新扫描…';
+    if (stateNode) stateNode.textContent = state.scanText;
     try {
-      await api('/api/assets/scan', { method: 'POST' });
+      const r = await WayneAPI.scan();
+      if (!r.ok) {
+        state.scanText = `扫描失败：${r.error || '请稍后重试'}`;
+        if (stateNode) stateNode.textContent = state.scanText;
+        return;
+      }
+      state.scanText = '';
       await refreshStats();
       if (vaultReady()) await loadList(state.currentType);
       renderStats();
     } catch (error) {
-      if (stateNode) stateNode.textContent = `扫描失败：${error.message || '请稍后重试'}`;
+      state.scanText = `扫描失败：${error.message || '请稍后重试'}`;
+      if (stateNode) stateNode.textContent = state.scanText;
     } finally {
+      state.scanBtnDisabled = false;
       if (button) button.disabled = false;
     }
   }
@@ -431,11 +481,11 @@
         renderFileList();
         return;
       }
-      await loadList(state.currentType, { silent: state.listReady });
+      await loadList(state.currentType);
     } catch (error) {
       if (!state.listReady) {
         const box = $('#file-list');
-        if (box) box.replaceChildren(el('div', 'empty', `暂时无法加载数字资产：${error.message || '请稍后重试'}`));
+        if (box) box.innerHTML = `<div class="empty">${esc(`暂时无法加载数字资产：${error.message || '请稍后重试'}`)}</div>`;
       }
     }
   }
@@ -450,61 +500,72 @@
     });
   }
 
-  function deactivate() {
-    state.active = false;
-    clearTimeout(state.pollTimer);
+  /* ---------------------------------------------------------------- 渲染入口 / 事件 */
+
+  function renderAll() {
+    renderStats();
+    renderNotice();
+    renderCatCards();
+    renderFileList();
+    applyPreviewDom();
   }
 
-  /* ---------------------------------------------------------------- 事件绑定 */
+  function rerender() {
+    renderAll();
+  }
 
-  function bindEvents() {
-    const cards = $('#cat-cards');
-    if (cards) {
-      cards.addEventListener('click', (event) => {
-        const card = event.target.closest('.cat-card');
-        if (card && card.dataset.type !== undefined) selectType(card.dataset.type);
-      });
-    }
-
-    const noteCard = $('#note-card');
-    if (noteCard) {
-      noteCard.addEventListener('click', () => selectType('note'));
-      noteCard.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          selectType('note');
-        }
-      });
-    }
-
-    const list = $('#file-list');
-    if (list) {
-      list.addEventListener('click', (event) => {
-        const row = event.target.closest('.file-row');
-        if (!row || !row.dataset.id) return;
+  function bindEvents(root) {
+    root.addEventListener('click', (event) => {
+      const t = event.target;
+      if (t.closest('#scan-btn')) {
+        rescan();
+        return;
+      }
+      if (t.closest('#note-card')) {
+        selectType('note');
+        return;
+      }
+      const card = t.closest('.cat-card');
+      if (card && card.dataset.type !== undefined) {
+        selectType(card.dataset.type);
+        return;
+      }
+      const row = t.closest('.file-row');
+      if (row && row.dataset.id) {
         const asset = state.currentList.find((item) => item.id === row.dataset.id);
         if (asset) openFile(asset);
-      });
-    }
+        return;
+      }
+      if (t.closest('#btn-note')) {
+        saveNote();
+        return;
+      }
+      if (t.closest('#btn-open')) {
+        openCurrentInObsidian();
+      }
+    });
 
-    const saveButton = $('#btn-note');
-    if (saveButton) saveButton.addEventListener('click', saveNote);
-    const openButton = $('#btn-open');
-    if (openButton) openButton.addEventListener('click', openInObsidian);
-    const scanButton = $('#scan-btn');
-    if (scanButton) scanButton.addEventListener('click', rescan);
+    root.addEventListener('keydown', (event) => {
+      const card = event.target.closest && event.target.closest('#note-card');
+      if (!card) return;
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        selectType('note');
+      }
+    });
 
-    document.addEventListener('viewchange', (event) => {
-      const view = event && event.detail ? event.detail.view : '';
-      if (view === 'assets') activate();
-      else deactivate();
+    document.addEventListener('iworks:data-refresh', () => {
+      syncNow();
     });
   }
 
   function init() {
-    if (!$('#cat-cards')) return; // 当前页面不含数字资产模块
-    bindEvents();
-    // 若进入页面时已经停在数字资产（hash 直达），由 app.js 的 viewchange 事件负责激活
+    if (!document.getElementById('page-root')) return;
+    const root = document.getElementById('page-root');
+    if (root) bindEvents(root);
+    rerender();
+    WayneView.onThemeChange(rerender);
+    activate();
   }
 
   if (document.readyState === 'loading') {

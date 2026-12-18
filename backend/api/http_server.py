@@ -210,8 +210,9 @@ class RequestHandler(BaseHTTPRequestHandler):
             content_type += "; charset=utf-8"
 
         headers = dict(_SECURITY_HEADERS)
-        headers["Cache-Control"] = "no-store" if target.name == "index.html" else "no-cache"
-        if target.name == "index.html" and self.server.app.token:
+        is_page = target.suffix.lower() in {".html", ".htm"}
+        headers["Cache-Control"] = "no-store" if is_page else "no-cache"
+        if is_page and self.server.app.token:
             headers["Set-Cookie"] = security.session_cookie(self.server.app.token)
         return ApiResponse(status=200, body=body, content_type=content_type, headers=headers)
 

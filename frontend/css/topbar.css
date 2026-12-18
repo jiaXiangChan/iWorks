@@ -1,0 +1,134 @@
+/* 功能：墨面顶栏主题覆写（无侧栏、仅一条悬浮顶栏的画廊式排版）
+ * 实现：排版/结构规则挂 html[data-layout-id="topbar"]——照片主题引用本排版时同样生效；
+ *       颜色走语义变量：顶栏底 = --primary（预设为奶油 #EFECE3），栏上墨字 = --cta-text；
+ *       朱红 #E0492E 是本栏专属高光（导航悬停/当前项，取自用户参考图），不占语义变量。
+ *       结构（views/topbar/view.js，tb- 命名空间，与 paper/doodle 零串扰）：
+ *         .tb-bar 悬浮圆角浮条 > .tb-menu 菜单胶囊（悬停展开） + .tb-mark W 墨牌 + .tb-right
+ *       无侧栏后 .page-main 通栏居中，body 顶部让位由 80px 调到 96px（浮条 top 10 + 高 64）。
+ * 创建：2026-09-28
+ */
+
+html[data-layout-id="topbar"] {
+  --tb-bar-bg: var(--primary);     /* 浮条底（预设 = 奶油） */
+  --tb-ink: var(--cta-text);       /* 栏上墨字 / 描边 */
+  --tb-accent: #E0492E;            /* 栏上高光朱红（悬停 / 当前导航项） */
+}
+
+/* body 顶部让位：默认 80px（贴边顶栏）→ 浮条不贴边（top 10 + 高 64），给到 96px */
+html[data-layout-id="topbar"] body { padding-top: 96px; }
+
+/* ===== 悬浮顶栏：奶油圆角浮条，不贴边 ===== */
+html[data-layout-id="topbar"] .tb-bar {
+  position: fixed; top: 10px; left: 12px; right: 12px; z-index: 60;
+  height: 64px; padding: 0 14px;
+  display: flex; align-items: center; gap: 14px;
+  border-radius: 18px;
+  background: var(--tb-bar-bg);
+  color: var(--tb-ink);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+}
+
+/* ===== 左：菜单胶囊（悬停 / 键盘聚焦时横向展开为导航项） =====
+ * 展开机制：.tb-menu-label 与 .tb-menu-nav 互为反态——「菜单」两字 max-width 收到 0 淡出，
+ * 导航 max-width 从 0 放开淡入（展开前导航整体宽 0 + overflow hidden，不可误触）。
+ * max-width 终值给足即可，实际宽度由内容决定（过渡到内容宽后自动停住） */
+html[data-layout-id="topbar"] .tb-menu {
+  display: flex; align-items: center;
+  height: 42px; padding: 0 20px;
+  border: 1.5px solid var(--tb-ink);
+  border-radius: 999px;
+}
+html[data-layout-id="topbar"] .tb-menu-label {
+  max-width: 80px; opacity: 1; overflow: hidden; white-space: nowrap;
+  font-size: 14px; font-weight: 600; letter-spacing: 0.14em;
+  transition: max-width 0.32s ease, opacity 0.2s ease;
+}
+html[data-layout-id="topbar"] .tb-menu-nav {
+  display: flex; align-items: center; gap: 2px;
+  max-width: 0; padding-left: 0; opacity: 0; overflow: hidden; white-space: nowrap;
+  transition: max-width 0.38s ease, opacity 0.26s ease, padding-left 0.38s ease;
+}
+html[data-layout-id="topbar"] .tb-menu-nav a {
+  padding: 6px 11px; border-radius: 999px;
+  font-size: 14px; font-weight: 500; color: var(--tb-ink); text-decoration: none;
+  transition: color 0.15s ease;
+}
+html[data-layout-id="topbar"] .tb-menu-nav a:hover,
+html[data-layout-id="topbar"] .tb-menu-nav a.active { color: var(--tb-accent); }
+html[data-layout-id="topbar"] .tb-menu-nav a.active { font-weight: 600; }
+html[data-layout-id="topbar"] .tb-menu:hover .tb-menu-label,
+html[data-layout-id="topbar"] .tb-menu:focus-within .tb-menu-label { max-width: 0; opacity: 0; }
+html[data-layout-id="topbar"] .tb-menu:hover .tb-menu-nav,
+html[data-layout-id="topbar"] .tb-menu:focus-within .tb-menu-nav {
+  max-width: 720px; opacity: 1; padding-left: 12px;
+}
+
+/* ===== 中：W 墨牌（绝对居中于浮条；点击进系统设置） ===== */
+html[data-layout-id="topbar"] .tb-mark {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 40px; height: 40px; border-radius: 12px;
+  background: var(--tb-ink); color: var(--tb-bar-bg);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px; font-weight: 800;
+  cursor: pointer; user-select: none;
+  transition: transform 0.18s ease, border-radius 0.18s ease;
+}
+html[data-layout-id="topbar"] .tb-mark:hover {
+  transform: translate(-50%, -50%) rotate(-6deg) scale(1.06);
+  border-radius: 50%;
+}
+html[data-layout-id="topbar"] .tb-mark svg { width: 18px; height: 18px; display: block; }
+html[data-layout-id="topbar"] .tb-mark { text-decoration: none; }
+
+/* ===== 右：功能钮（幽灵圆钮）+ CTA 胶囊 ===== */
+html[data-layout-id="topbar"] .tb-right {
+  margin-left: auto; display: flex; align-items: center; gap: 8px;
+}
+html[data-layout-id="topbar"] .tb-icon-btn {
+  width: 38px; height: 38px; border-radius: 999px; border: none;
+  background: transparent; color: var(--tb-ink);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+html[data-layout-id="topbar"] .tb-icon-btn:hover {
+  background: rgba(20, 18, 14, 0.08); transform: translateY(-1px);
+}
+html[data-layout-id="topbar"] .tb-cta {
+  height: 42px; padding: 0 22px; margin-left: 4px;
+  border: 1.5px solid var(--tb-ink); border-radius: 999px;
+  display: inline-flex; align-items: center;
+  font-size: 14px; font-weight: 600; letter-spacing: 0.02em;
+  color: var(--tb-ink); text-decoration: none; white-space: nowrap;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+html[data-layout-id="topbar"] .tb-cta:hover {
+  background: var(--tb-ink); color: var(--tb-bar-bg); transform: translateY(-1px);
+}
+
+/* ===== 无侧栏：页面主体通栏，水平居中交给各页自身的 max-width 容器 ===== */
+html[data-layout-id="topbar"] .page-main {
+  margin-left: 0;
+  padding: 10px 32px 72px;
+  min-height: calc(100vh - 96px);
+}
+
+/* ===== 照片主题 × 墨面顶栏（薄适配）：顶栏改奶油磨砂，保证照片上墨字可读 =====
+ * 覆盖落在 --tb-bar-bg 上：W 墨牌的字色（取反色）自动跟着磨砂底走，不出现照片主色残字 */
+html[data-layout-id="topbar"] body[data-theme="photo"] .tb-bar {
+  --tb-bar-bg: rgba(247, 245, 240, 0.86);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+/* ===== 响应式：窄屏收字号 / 去掉 CTA ===== */
+@media (max-width: 1180px) {
+  html[data-layout-id="topbar"] .tb-menu-nav { gap: 0; }
+  html[data-layout-id="topbar"] .tb-menu-nav a { padding: 6px 8px; font-size: 13px; }
+  html[data-layout-id="topbar"] .tb-cta { padding: 0 16px; }
+}
+@media (max-width: 920px) {
+  html[data-layout-id="topbar"] .tb-bar { height: 58px; gap: 10px; padding: 0 10px; }
+  html[data-layout-id="topbar"] .tb-cta { display: none; }
+  html[data-layout-id="topbar"] body { padding-top: 84px; }
+  html[data-layout-id="topbar"] .page-main { padding: 8px 16px 64px; min-height: calc(100vh - 84px); }
+}
