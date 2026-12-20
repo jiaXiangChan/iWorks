@@ -1,8 +1,8 @@
-# Wayne OS Desktop
+# iWorks
 
 跨平台本地 AI 个人工作台：**原生桌面管理层 + 本地 Python 后端 + 浏览器访问工作台**。
 
-- **产品名**：Wayne OS Desktop（仓库目录 `iWorks`）
+- **产品名**：iWorks
 - **目标平台**：macOS 13+ / Windows（TAS 3.1 / 3.2）
 - **核心模式**：Native Desktop Manager + Local Backend Service + Browser Access
 - **需求基线**：`docs/PRD.md`、`docs/TAS.md`、`docs/API.md`
@@ -129,7 +129,7 @@ python3 backend/main.py --port 8899 --data-dir /tmp/iworks-dev --log-level DEBUG
   「管理分类与启动器」维护分类标签（一个应用只能属于一个分类）与启动器组（一键启动整组）；
   数据存 `<数据目录>/launcher/launchers.json` 与 `icons.json`。应用 / 文件 / 文件夹调用由后端 `open` 执行，仅 macOS 可用。
 - **日历**：月视图 + 选中日日程详情，数据读后端缓存 `<数据目录>/calendar/calendar.json`；
-  「同步日程 / 新建事件」经后端命令队列由桌面端原生代理用 EventKit 执行（需要 Wayne OS Desktop 在运行）；
+  「同步日程 / 新建事件」经后端命令队列由桌面端原生代理用 EventKit 执行（需要 iWorks 在运行）；
   首次同步 / 新建时若系统尚未询问过会弹出日历授权提示；被拒绝后可在桌面端「权限」页点击「打开系统设置」前往「隐私与安全性 › 日历」开启；
   桌面端启动后立即同步一次，并按 `tasks.calendar_sync.interval_seconds`（默认 1800 秒）周期同步（后台同步不主动弹授权提示）；
   同步范围由配置 `calendar.start_date / end_date / forward_days` 决定，`calendar.names` 按日历名过滤，`calendar.write_calendar` 指定写入日历（留空用系统默认日历），

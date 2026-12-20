@@ -50,7 +50,7 @@ enum CalendarManager {
             case .notDetermined:
                 return "尚未获得日历访问权限。同步日程或新建事件时会弹出系统授权提示，也可点击下方按钮主动申请。"
             case .denied:
-                return "日历访问已被拒绝。请在桌面端「权限」页点击「打开系统设置」，在「隐私与安全性 › 日历」中允许 Wayne OS Desktop 访问日历。"
+                return "日历访问已被拒绝。请在桌面端「权限」页点击「打开系统设置」，在「隐私与安全性 › 日历」中允许 iWorks 访问日历。"
             case .restricted:
                 return "日历访问受系统限制（可能由屏幕使用时间或设备管理策略限制），请在系统设置中检查权限。"
             case .authorized, .fullAccess:

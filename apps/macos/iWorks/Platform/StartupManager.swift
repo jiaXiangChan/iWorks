@@ -20,7 +20,7 @@ enum LaunchAtLoginState {
 
     var detail: String {
         switch self {
-        case .enabled: return "登录系统后会自动启动 Wayne OS Desktop。"
+        case .enabled: return "登录系统后会自动启动 iWorks。"
         case .disabled: return "不会随系统登录启动，需要手动打开。"
         case .requiresApproval: return "已注册，需在「系统设置 › 通用 › 登录项」中允许。"
         case .unavailable: return "当前系统版本或签名状态不支持注册登录项。"

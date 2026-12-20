@@ -19,7 +19,7 @@ struct IWorksApp: App {
         }
         .menuBarExtraStyle(.menu)
 
-        Window("Wayne OS Desktop", id: "main") {
+        Window("iWorks", id: "main") {
             MainWindowView(model: model)
         }
         .defaultSize(width: 1060, height: 720)

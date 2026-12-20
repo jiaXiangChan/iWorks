@@ -121,7 +121,7 @@ final class AppModel: ObservableObject {
     var appName: String {
         (Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String)
             ?? (Bundle.main.infoDictionary?["CFBundleName"] as? String)
-            ?? "Wayne OS Desktop"
+            ?? "iWorks"
     }
 
     var appVersion: String {
@@ -344,7 +344,7 @@ final class AppModel: ObservableObject {
     func testDataSource(_ value: String? = nil) async -> DataSourceReport? {
         let path = (value ?? vaultPath).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !path.isEmpty else {
-            lastError = "请先填写 Vault 路径"
+            lastError = "请先选择 Vault 文件夹"
             return nil
         }
         do {
@@ -445,7 +445,7 @@ final class AppModel: ObservableObject {
 
         let controller = NSHostingController(rootView: OnboardingView(model: self))
         let window = NSWindow(contentViewController: controller)
-        window.title = "Wayne OS 首次配置引导"
+        window.title = "iWorks 首次配置引导"
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.isReleasedWhenClosed = false
         window.setContentSize(NSSize(width: 720, height: 640))
@@ -575,7 +575,7 @@ final class AppModel: ObservableObject {
         let granted = await NotificationManager.requestAuthorization()
         notificationStatus = NotificationManager.statusTitle(await NotificationManager.authorizationStatus())
         if granted {
-            await NotificationManager.send(title: "Wayne OS Desktop", body: "通知通道已就绪。")
+            await NotificationManager.send(title: "iWorks", body: "通知通道已就绪。")
         } else {
             serviceMessage = "通知权限未授予；其他功能不受影响"
         }

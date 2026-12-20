@@ -86,13 +86,15 @@ struct DataSourcesPage: View {
         Card(title: "Obsidian Vault", icon: "folder") {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Vault 路径")
+                    Text("Vault 文件夹")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
-                    TextField("/Users/you/Documents/Obsidian Vault", text: $model.vaultPath)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 12.5, design: .monospaced))
-                        .disableAutocorrection(true)
+                    PathPickerField(
+                        placeholder: "点击打开访达，选择 Obsidian Vault 文件夹",
+                        path: model.vaultPath
+                    ) {
+                        chooseVaultFolder()
+                    }
                 }
 
                 HStack(spacing: 8) {
@@ -148,7 +150,7 @@ struct DataSourcesPage: View {
                     }
                 }
 
-                CaptionNote(text: "只读写你选择的目录，不会移动、复制或删除原始笔记。修改路径前建议先测试连接。")
+                CaptionNote(text: "点击「选择…」打开访达窗口选择文件夹；只读访问你选择的目录，不会移动、复制或删除原始笔记。修改路径前建议先测试连接。")
             }
         }
     }
@@ -166,26 +168,70 @@ struct DataSourcesPage: View {
                     alignment: .leading,
                     spacing: 12
                 ) {
-                    dirField("笔记目录", "如：10_Wiki", text: $model.notesDir)
-                    dirField("文案目录", "如：20_Creations", text: $model.contentDir)
-                    dirField("灵感目录", "如：00_Inbox", text: $model.inspirationDir)
-                    dirField("素材目录", "如：40_System/44_Attachments", text: $model.materialDir)
+                    dirField("笔记目录", "点击选择笔记目录", value: model.notesDir) { model.notesDir = $0 }
+                    dirField("文案目录", "点击选择文案目录", value: model.contentDir) { model.contentDir = $0 }
+                    dirField("灵感目录", "点击选择灵感目录", value: model.inspirationDir) { model.inspirationDir = $0 }
+                    dirField("素材目录", "点击选择素材目录", value: model.materialDir) { model.materialDir = $0 }
                 }
-                CaptionNote(text: "相对于 Vault 的目录名，留空表示尚未配置；目录暂时不可访问只提示告警，不阻断保存。")
+                CaptionNote(text: "工作区目录用于定位 Vault 内的笔记、文案、灵感与素材文件夹；点击「选择…」在访达中指定，留空表示尚未配置，目录暂时不可访问只提示告警，不阻断保存。")
             }
         }
     }
 
-    private func dirField(_ label: String, _ placeholder: String, text: Binding<String>) -> some View {
+    private func dirField(
+        _ label: String,
+        _ placeholder: String,
+        value: String,
+        onPick: @escaping (String) -> Void
+    ) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
-            TextField(placeholder, text: text)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12.5, design: .monospaced))
-                .disableAutocorrection(true)
+            PathPickerField(placeholder: placeholder, path: value, compact: true) {
+                chooseWorkspaceFolder(title: "选择\(label)", current: value, onPick: onPick)
+            }
         }
+    }
+
+    // MARK: 访达选择
+
+    @MainActor
+    private func chooseVaultFolder() {
+        let current = model.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let start = existingDirectory(current)
+            ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        guard let url = FolderPicker.chooseFolder(
+            title: "选择 Obsidian Vault 文件夹",
+            message: "iWorks 只读取你选择的目录，不会移动、改名或删除原始笔记。",
+            startingAt: start
+        ) else { return }
+        model.vaultPath = url.path
+    }
+
+    @MainActor
+    private func chooseWorkspaceFolder(
+        title: String,
+        current: String,
+        onPick: @escaping (String) -> Void
+    ) {
+        let start = existingDirectory(current.trimmingCharacters(in: .whitespacesAndNewlines))
+            ?? existingDirectory(model.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard let url = FolderPicker.chooseFolder(
+            title: title,
+            message: "在访达中选择目录；留空表示尚未配置。",
+            startingAt: start
+        ) else { return }
+        onPick(url.path)
+    }
+
+    private func existingDirectory(_ raw: String) -> URL? {
+        guard !raw.isEmpty else { return nil }
+        let expanded = (raw as NSString).expandingTildeInPath
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: expanded, isDirectory: &isDirectory),
+              isDirectory.boolValue else { return nil }
+        return URL(fileURLWithPath: expanded, isDirectory: true)
     }
 
     // MARK: 轮询

@@ -42,7 +42,7 @@ struct StatusMenuView: View {
 
         Divider()
 
-        Button("退出 Wayne OS") { NSApplication.shared.terminate(nil) }
+        Button("退出 iWorks") { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")
     }
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://iworks.local/schemas/config.schema.json",
-  "title": "Wayne OS Desktop 配置",
+  "title": "iWorks 配置",
   "type": "object",
   "additionalProperties": true,
   "required": ["service", "workspace", "polling", "calendar", "tasks", "logging", "security"],

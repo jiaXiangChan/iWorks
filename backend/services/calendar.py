@@ -501,7 +501,7 @@ class CalendarCenter:
         if done is None:
             with self._cond:
                 self._cancel_locked(cmd["id"], "桌面端未响应")
-            raise CalendarAgentTimeout("未检测到桌面端软件响应，请确认 Wayne OS Desktop 已打开并已授予日历权限后重试")
+            raise CalendarAgentTimeout("未检测到桌面端软件响应，请确认 iWorks 已打开并已授予日历权限后重试")
         if done["status"] != "done":
             raise CalendarCommandFailed(done.get("error") or "同步系统日历失败")
         result = done.get("result") or {}
@@ -556,7 +556,7 @@ class CalendarCenter:
         if done is None:
             with self._cond:
                 self._cancel_locked(cmd["id"], "桌面端未响应")
-            raise CalendarAgentTimeout("未检测到桌面端软件响应，请确认 Wayne OS Desktop 已打开并已授予日历权限后重试")
+            raise CalendarAgentTimeout("未检测到桌面端软件响应，请确认 iWorks 已打开并已授予日历权限后重试")
         if done["status"] != "done":
             raise CalendarCommandFailed(done.get("error") or "创建日历事件失败")
         return done.get("result") or {}

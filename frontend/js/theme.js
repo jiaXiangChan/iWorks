@@ -1,4 +1,4 @@
-/* 功能：Wayne OS 主题管理器（主题注册 / 应用 / 持久化 / 面板 / 首帧快照全部在此模块）
+/* 功能：iWorks 主题管理器（主题注册 / 应用 / 持久化 / 面板 / 首帧快照全部在此模块）
    实现：沿用原项目「主题身份（data-theme-id）与排版身份（data-layout-id）分离」：
         - PRESETS 每个预设 = { id, name, type, accent, swatch2?, vars, view, css? }；
         - vars 包含与 css/style.css :root 一一镜像的完整键表；

@@ -1,4 +1,4 @@
-/* 功能：Wayne OS 工作台全局公共工具与壳层事件（所有页面共用）
+/* 功能：iWorks 工作台全局公共工具与壳层事件（所有页面共用）
    边界：浏览器只承载业务工作台；运行状态、配置、启停服务在桌面端软件中呈现。
    约定：壳层与页面骨架由 views/<theme>/view.js 输出，本文件只保留共享工具与
         document 级事件委托（壳层重渲染后依然有效）。
@@ -77,7 +77,7 @@ function ensureOfflineBanner() {
       <strong id="offline-title"></strong>
       <span id="offline-detail"></span>
       <ol class="offline-steps">
-        <li>点击菜单栏的 <b>Wayne OS</b> 图标</li>
+        <li>点击菜单栏的 <b>iWorks</b> 图标</li>
         <li>选择「打开主窗口」，在 <b>iWorks 监控</b> 中查看状态或启动服务</li>
         <li>服务就绪后点击右侧「重新检测」回到工作台</li>
       </ol>
@@ -109,14 +109,14 @@ async function checkService() {
   } catch {
     setOffline(
       '后台服务未启动',
-      '无法连接本地服务。请打开 Wayne OS Desktop 软件，在「iWorks 监控」中启动服务，然后点击「重新检测」。',
+      '无法连接本地服务。请打开 iWorks 软件，在「iWorks 监控」中启动服务，然后点击「重新检测」。',
     );
     return false;
   }
   if (!response.ok) {
     setOffline(
       '后台服务不可用',
-      `本地服务返回 HTTP ${response.status}。请打开 Wayne OS Desktop 软件，在「iWorks 监控」中查看状态与失败原因。`,
+      `本地服务返回 HTTP ${response.status}。请打开 iWorks 软件，在「iWorks 监控」中查看状态与失败原因。`,
     );
     return false;
   }

@@ -179,11 +179,11 @@ final class CalendarAgent {
         case .denied, .restricted, .writeOnly:
             return status.guidance
         case .notDetermined:
-            return "未授予日历访问权限。请在系统弹出的日历授权提示中允许访问，或前往 Wayne OS Desktop「权限」页申请日历权限后重试。"
+            return "未授予日历访问权限。请在系统弹出的日历授权提示中允许访问，或前往 iWorks「权限」页申请日历权限后重试。"
         case .unknown:
-            return "暂时无法确认日历授权状态，请打开 Wayne OS Desktop「权限」页刷新状态后重试。"
+            return "暂时无法确认日历授权状态，请打开 iWorks「权限」页刷新状态后重试。"
         default:
-            return "日历访问未授权，请在「系统设置 › 隐私与安全性 › 日历」中允许 Wayne OS Desktop 访问日历后重试。"
+            return "日历访问未授权，请在「系统设置 › 隐私与安全性 › 日历」中允许 iWorks 访问日历后重试。"
         }
     }
 

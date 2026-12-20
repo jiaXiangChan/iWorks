@@ -2,10 +2,10 @@
     x:Class="IWorks.Manager.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Wayne OS Desktop">
+    Title="iWorks">
 
     <StackPanel Padding="28" Spacing="14">
-        <TextBlock Text="Wayne OS Desktop" FontSize="24" FontWeight="SemiBold" />
+        <TextBlock Text="iWorks" FontSize="24" FontWeight="SemiBold" />
         <TextBlock Text="本地工作管理平台" Opacity="0.6" />
 
         <TextBlock Text="服务状态" FontWeight="SemiBold" Margin="0,8,0,0" />

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wayne OS Desktop 后端统一启动入口（TAS 3.3 / Phase 1）。
+"""iWorks 后端统一启动入口（TAS 3.3 / Phase 1）。
 
 用法：
     python3 backend/main.py                          # 默认端口 8787
@@ -31,7 +31,7 @@ from app.paths import RuntimePaths  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="iworks-backend", description="Wayne OS Desktop 本地后端服务")
+    parser = argparse.ArgumentParser(prog="iworks-backend", description="iWorks 本地后端服务")
     parser.add_argument("--port", type=int, default=None, help="监听端口（覆盖配置，默认取配置 8787）")
     parser.add_argument(
         "--host",

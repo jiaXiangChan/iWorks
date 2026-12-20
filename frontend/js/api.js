@@ -1,10 +1,10 @@
-/* 功能：Wayne OS 工作台 API 客户端（所有页面共用）
+/* 功能：iWorks 工作台 API 客户端（所有页面共用）
    约定（沿用原项目 api() 返回形态，适配 iWorks 后端错误信封）：
    - 页面不持有访问令牌，鉴权走同源会话 Cookie（credentials: same-origin）；
    - 成功返回 { ok: true, ...payload }；失败返回 { ok: false, error: 中文说明, status, code }；
    - 调用方只处理业务分支，不直接处理 fetch 异常。
    修改日期：2026-12-17
-   修改内容：从旧前端 Promise/throw 封装切换为原 Wayne OS 的 { ok } 返回约定，并补齐资产 / 启动器 / 日历接口表。 */
+   修改内容：从旧前端 Promise/throw 封装切换为原项目的 { ok } 返回约定，并补齐资产 / 启动器 / 日历接口表。 */
 
 async function api(path, opts = {}) {
   const options = Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts);

@@ -1,4 +1,4 @@
-/* 功能：Wayne OS 主题预热（首帧防闪变）
+/* 功能：iWorks 主题预热（首帧防闪变）
    实现：每页是独立 HTML，style.css 的 :root 默认是纸面工作台令牌；theme.js apply() 把当前
         主题的「已物化快照」（完整变量表 + css 路径 + 排版 id）写入 localStorage("wayne.themeBoot")。
         本脚本在每页 <head> 里 style.css 之后同步执行：首帧绘制前把快照直接写到 documentElement；

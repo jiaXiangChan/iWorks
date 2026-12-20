@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // MARK: - 品牌标记
@@ -155,6 +156,99 @@ struct InsetBox<Content: View>: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(BrandTheme.hairline, lineWidth: 1)
         )
+    }
+}
+
+// MARK: - 访达目录选择
+
+/// 数据源配置统一走系统访达窗口选择文件夹，不提供手输输入框。
+enum FolderPicker {
+
+    /// 弹出系统目录选择面板；取消返回 nil。
+    @MainActor
+    static func chooseFolder(
+        title: String,
+        message: String? = nil,
+        startingAt: URL? = nil
+    ) -> URL? {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.title = title
+        panel.message = message ?? ""
+        panel.prompt = "选择"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.resolvesAliases = true
+        if let startingAt {
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: startingAt.path, isDirectory: &isDirectory),
+               isDirectory.boolValue {
+                panel.directoryURL = startingAt
+            }
+        }
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+}
+
+/// 数据源路径选择卡片：只读展示当前路径，点击弹出访达窗口重新选择。
+struct PathPickerField: View {
+    let placeholder: String
+    let path: String
+    var compact: Bool = false
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    private var trimmedPath: String {
+        path.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isEmpty: Bool { trimmedPath.isEmpty }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "folder")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(BrandTheme.accent)
+                Text(isEmpty ? placeholder : trimmedPath)
+                    .font(
+                        .system(
+                            size: compact ? 12 : 12.5,
+                            weight: isEmpty ? .regular : .medium,
+                            design: isEmpty ? .default : .monospaced
+                        )
+                    )
+                    .foregroundStyle(isEmpty ? Color.secondary : Color.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 6)
+                Text("选择…")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(BrandTheme.accent)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, compact ? 7 : 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                hovering ? BrandTheme.accent.opacity(0.08) : BrandTheme.fieldBackground,
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(
+                        hovering ? BrandTheme.accent.opacity(0.45) : BrandTheme.hairline,
+                        lineWidth: hovering ? 1.2 : 1
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .help(isEmpty ? placeholder : trimmedPath)
     }
 }
 

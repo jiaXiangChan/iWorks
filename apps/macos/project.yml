@@ -33,7 +33,7 @@ targets:
     info:
       path: iWorks/Resources/Info.plist
       properties:
-        CFBundleDisplayName: Wayne OS Desktop
+        CFBundleDisplayName: iWorks
         CFBundleName: iWorks
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
@@ -47,8 +47,8 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         # 日历：EventKit 原生读取 / 新建事件，用户主动授权后才可用（PERM-002/003）
-        NSCalendarsUsageDescription: Wayne OS 读取系统日历，用于在日历模块同步并查看近期安排。
-        NSCalendarsFullAccessUsageDescription: Wayne OS 读取系统日历，用于在日历模块同步并查看近期安排，以及新建日程事件。
+        NSCalendarsUsageDescription: iWorks 读取系统日历，用于在日历模块同步并查看近期安排。
+        NSCalendarsFullAccessUsageDescription: iWorks 读取系统日历，用于在日历模块同步并查看近期安排，以及新建日程事件。
 
   iWorksTests:
     type: bundle.unit-test

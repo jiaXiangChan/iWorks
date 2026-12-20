@@ -26,6 +26,7 @@ enum BrandTheme {
     // MARK: - 语义背景（随浅色 / 深色外观自动切换）
 
     static let pageBackground = Color(nsColor: .windowBackgroundColor)
+    static let sidebarBackground = Color(nsColor: .windowBackgroundColor)
     static let cardBackground = Color(nsColor: .controlBackgroundColor)
     static let fieldBackground = Color(nsColor: .textBackgroundColor)
     static let hairline = Color(nsColor: .separatorColor).opacity(0.5)

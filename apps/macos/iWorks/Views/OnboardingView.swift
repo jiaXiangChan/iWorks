@@ -19,7 +19,7 @@ struct OnboardingView: View {
     @State private var finishing = false
     @State private var localError: String?
 
-    private let titles = ["欢迎使用 Wayne OS", "配置 Obsidian Vault", "准备就绪"]
+    private let titles = ["欢迎使用 iWorks", "配置 Obsidian Vault", "准备就绪"]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -260,17 +260,19 @@ struct OnboardingView: View {
 
     private var vaultStep: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("指定 Obsidian Vault 的文件夹路径。Wayne OS 只读取该目录下的 Markdown 与素材，不会移动、改名或删除原始文件。")
+            Text("指定 Obsidian Vault 的文件夹路径。iWorks 只读取该目录下的 Markdown 与素材，不会移动、改名或删除原始文件。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             card {
                 Text("Vault 路径").font(.headline)
-                TextField("/Users/you/Documents/Obsidian Vault", text: $vaultInput)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(.body, design: .monospaced))
-                    .disableAutocorrection(true)
+                PathPickerField(
+                    placeholder: "点击打开访达，选择 Obsidian Vault 文件夹",
+                    path: vaultInput
+                ) {
+                    chooseVaultFolder()
+                }
                 HStack(spacing: 8) {
                     Button(testing ? "检测中…" : "测试连接") { Task { await testVault() } }
                         .disabled(testing || trimmedInput.isEmpty)
@@ -333,6 +335,31 @@ struct OnboardingView: View {
 
     // MARK: - 动作
 
+    @MainActor
+    private func chooseVaultFolder() {
+        let current = vaultInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        var start: URL?
+        for raw in [current, model.vaultPath] where start == nil {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let expanded = (trimmed as NSString).expandingTildeInPath
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: expanded, isDirectory: &isDirectory),
+               isDirectory.boolValue {
+                start = URL(fileURLWithPath: expanded, isDirectory: true)
+            }
+        }
+        if start == nil {
+            start = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        }
+        guard let url = FolderPicker.chooseFolder(
+            title: "选择 Obsidian Vault 文件夹",
+            message: "iWorks 只读取你选择的目录，不会移动、改名或删除原始笔记。",
+            startingAt: start
+        ) else { return }
+        vaultInput = url.path
+    }
+
     private func advance() {
         switch step {
         case 0:
@@ -348,7 +375,7 @@ struct OnboardingView: View {
     private func testVault() async {
         let path = trimmedInput
         guard !path.isEmpty else {
-            localError = "请先填写 Obsidian Vault 路径"
+            localError = "请先选择 Obsidian Vault 文件夹"
             return
         }
         testing = true
