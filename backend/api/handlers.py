@@ -337,7 +337,7 @@ def read_log(app: "Application", request: ApiRequest, params: dict[str, str]) ->
 
 
 def _safe_log_path(app: "Application", name: str) -> Path:
-    allowed = name == "backend.log" or name.startswith("backend.log.")
+    allowed = name in {"backend.log", "launcher.log"} or name.startswith(("backend.log.", "launcher.log."))
     if Path(name).name != name or not allowed:
         raise ApiError(400, "invalid_log_name", "日志名非法")
     root = app.paths.logs_dir.resolve()

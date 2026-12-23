@@ -196,6 +196,8 @@ class RequestHandler(BaseHTTPRequestHandler):
 
         root = self.server.app.paths.frontend_dir.resolve()
         relative = request.path.lstrip("/") or "index.html"
+        if relative.rstrip("/") == "log":
+            relative = "page/log.html"
         target = (root / relative).resolve()
         if target != root and root not in target.parents:
             raise ApiError(404, "not_found", "资源不存在")

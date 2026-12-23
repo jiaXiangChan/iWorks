@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - 数据源
 
-/// 「数据源」：Obsidian Vault、工作区目录、轮询间隔与配置备份。
+/// 「数据源」：Obsidian Vault、工作区目录与轮询间隔。
 struct DataSourcesPage: View {
     @ObservedObject var model: AppModel
     @State private var testing = false
@@ -52,31 +52,9 @@ struct DataSourcesPage: View {
                 .background(Color.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
 
-            if !model.configWarnings.isEmpty {
-                Card(title: "配置告警", icon: "exclamationmark.triangle") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(model.configWarnings) { warning in
-                            HStack(alignment: .top, spacing: 8) {
-                                Circle()
-                                    .fill(Color.orange)
-                                    .frame(width: 6, height: 6)
-                                    .padding(.top, 5)
-                                Text(warning.message)
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.orange)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 0)
-                            }
-                        }
-                    }
-                }
-            }
-
             if let error = model.lastError {
                 ErrorCallout(text: error)
             }
-
-            storageCard
         }
     }
 
@@ -270,7 +248,7 @@ struct DataSourcesPage: View {
 
                     Spacer(minLength: 0)
                 }
-                CaptionNote(text: "配置保存后立即生效；端口需在「iWorks 监控」中修改。")
+                CaptionNote(text: "配置保存后立即生效；端口需在「环境配置」中修改。")
             }
         }
     }
@@ -294,40 +272,11 @@ struct DataSourcesPage: View {
                 .foregroundStyle(.secondary)
         }
     }
-
-    // MARK: 备份与目录
-
-    private var storageCard: some View {
-        Card(title: "配置备份与数据目录", icon: "externaldrive") {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    Button {
-                        Task { await model.exportConfigBackup() }
-                    } label: {
-                        Label("导出配置备份", systemImage: "square.and.arrow.up")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(!model.state.isActive)
-
-                    Button {
-                        model.openDataDirectory()
-                    } label: {
-                        Label("打开数据目录", systemImage: "folder")
-                    }
-                    .buttonStyle(.bordered)
-
-                    Spacer(minLength: 0)
-                }
-
-                CaptionNote(text: "可导出备份，或打开数据目录查看保存的文件。")
-            }
-        }
-    }
 }
 
-// MARK: - 运行环境
+// MARK: - 环境配置
 
-/// 「运行环境」：首次配置引导状态、首次启动记录、八项自检与旧版本配置迁移。
+/// 「环境配置」：监听端口、首次配置引导状态、首次启动记录与八项自检。
 struct EnvironmentPage: View {
     @ObservedObject var model: AppModel
 
@@ -340,9 +289,17 @@ struct EnvironmentPage: View {
     var body: some View {
         PageScroll {
             PageHeader(
-                "运行环境",
-                subtitle: "首次初始化记录、八项运行环境自检与旧版本配置迁移。"
+                "环境配置",
+                subtitle: "监听端口、首次初始化记录与八项运行环境自检。"
             ) {
+                Button {
+                    model.openLogViewer()
+                } label: {
+                    Label("查看日志", systemImage: "doc.text")
+                }
+                .buttonStyle(.bordered)
+                .disabled(!model.state.isActive)
+
                 Button {
                     Task { await model.loadSetup() }
                 } label: {
@@ -352,10 +309,10 @@ struct EnvironmentPage: View {
                 .disabled(!model.state.isActive)
             }
 
+            portCard
             onboardingCard
             firstBootCard
             checksCard
-            legacyCard
 
             if let error = model.lastError {
                 ErrorCallout(text: error)
@@ -363,6 +320,42 @@ struct EnvironmentPage: View {
         }
         .task {
             await model.loadSetup()
+        }
+    }
+
+    // MARK: 监听端口
+
+    private var portCard: some View {
+        Card(title: "监听端口", icon: "network") {
+            VStack(alignment: .leading, spacing: 12) {
+                KVRow(
+                    label: "监听地址",
+                    value: model.status.map { "\($0.host):\($0.port)" } ?? "127.0.0.1:\(model.port)",
+                    mono: true
+                )
+
+                Divider()
+
+                HStack(spacing: 8) {
+                    Text("监听端口")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    TextField("端口", value: $model.port, format: .number)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 74)
+                        .multilineTextAlignment(.trailing)
+                    Button("应用并重启") {
+                        Task { await model.applyPort() }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(model.state.isBusy)
+                }
+
+                CaptionNote(
+                    text: "仅本机可访问；修改端口后服务会自动重启。工作台地址：\(model.workbenchURL.absoluteString)"
+                )
+            }
         }
     }
 
@@ -509,71 +502,6 @@ struct EnvironmentPage: View {
         if item.isFailure { return .red }
         if item.isWarning { return .orange }
         return .green
-    }
-
-    // MARK: 旧版本配置
-
-    private var legacyCard: some View {
-        Card(title: "旧版本配置", icon: "clock.arrow.circlepath") {
-            VStack(alignment: .leading, spacing: 12) {
-                if let legacy = model.setup?.legacy {
-                    if legacy.detected, let source = legacy.source {
-                        VStack(spacing: 8) {
-                            KVRow(label: "旧配置", value: source.configFile ?? "—", mono: true)
-                            KVRow(label: "旧数据目录", value: source.dataDir, mono: true)
-                            KVRow(label: "修改时间", value: AppFormat.dateTime(source.modifiedAt), mono: true)
-                            let present = (source.sections ?? []).filter(\.exists).map(\.label)
-                            KVRow(
-                                label: "已有内容",
-                                value: present.isEmpty ? "—" : present.joined(separator: "、")
-                            )
-                        }
-                        HStack(spacing: 8) {
-                            Button("导入旧配置") {
-                                Task { await model.importLegacyConfig() }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(!canAct)
-                            Spacer(minLength: 0)
-                        }
-                    } else {
-                        Text(legacy.note ?? "未发现旧版本配置")
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(.secondary)
-                    }
-                } else {
-                    Text("尚未扫描")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.secondary)
-                }
-
-                if let result = model.legacyImport {
-                    InsetBox {
-                        VStack(alignment: .leading, spacing: 8) {
-                            KVRow(
-                                label: "导入结果",
-                                value: result.applied
-                                    ? "已导入 \(result.plan?.mapped.count ?? 0) 项"
-                                    : (result.reason ?? "无可迁移字段"),
-                                valueColor: result.applied ? .green : .secondary
-                            )
-                            ForEach(Array((result.plan?.mapped ?? []).enumerated()), id: \.offset) { _, item in
-                                KVRow(label: item.label ?? item.field, value: item.adjusted ?? item.field, mono: true)
-                            }
-                            if let restart = result.requiresRestart, !restart.isEmpty {
-                                Text("需重启服务后生效：\(restart.joined(separator: "、"))")
-                                    .font(.system(size: 11.5))
-                                    .foregroundStyle(.orange)
-                            }
-                        }
-                    }
-                }
-
-                CaptionNote(
-                    text: "只读取旧版本配置，不修改原文件，也不移动 Obsidian 文件；仅导入当前版本支持的项目。"
-                )
-            }
-        }
     }
 }
 
@@ -723,80 +651,6 @@ struct PermissionsPage: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - 日志
-
-/// 「日志」：查看 backend.log / launcher.log。
-struct LogsPage: View {
-    @ObservedObject var model: AppModel
-
-    var body: some View {
-        PageScroll {
-            PageHeader(
-                "日志",
-                subtitle: "查看服务运行日志和启动记录。"
-            ) {
-                Button {
-                    Task { await reload() }
-                } label: {
-                    Label("读取", systemImage: "arrow.clockwise")
-                }
-                .buttonStyle(.bordered)
-
-                Button {
-                    model.openLogDirectory()
-                } label: {
-                    Label("打开日志目录", systemImage: "folder")
-                }
-                .buttonStyle(.bordered)
-            }
-
-            Card(
-                title: "日志文件",
-                icon: "doc.text",
-                trailing: AnyView(
-                    Picker("日志文件", selection: $model.selectedLog) {
-                        ForEach(model.logFiles, id: \.self) { name in
-                            Text(name).tag(name)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 190)
-                    .onChange(of: model.selectedLog) { _ in
-                        Task { await model.loadLog() }
-                    }
-                )
-            ) {
-                ScrollView {
-                    Text(model.logText)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(.primary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                }
-                .frame(height: 440)
-                .background(
-                    BrandTheme.fieldBackground,
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(BrandTheme.hairline, lineWidth: 1)
-                )
-                CaptionNote(text: "可在这里查看运行记录，更多历史记录请点「打开日志目录」。")
-            }
-        }
-        .task {
-            await reload()
-        }
-    }
-
-    private func reload() async {
-        model.loadLogFiles()
-        await model.loadLog()
     }
 }
 

@@ -19,7 +19,6 @@ final class AppModel: ObservableObject {
 
     // MARK: - 配置 / 数据源
     @Published private(set) var config: AppConfig?
-    @Published private(set) var configWarnings: [ConfigWarning] = []
     @Published private(set) var dataSourceReport: DataSourceReport?
     @Published var vaultPath: String = ""
     @Published var notesDir: String = ""
@@ -36,11 +35,6 @@ final class AppModel: ObservableObject {
     @Published private(set) var startupError: String?
     @Published private(set) var calendarPermission: CalendarManager.Permission = .unknown
     @Published private(set) var notificationStatus = "未申请"
-
-    // MARK: - 日志
-    @Published private(set) var logFiles: [String] = []
-    @Published var selectedLog = "backend.log"
-    @Published private(set) var logText = "尚未读取"
 
     // MARK: - 初始化 / 自检
     @Published private(set) var setup: SetupSnapshot?
@@ -141,7 +135,6 @@ final class AppModel: ObservableObject {
     func bootstrap() async {
         await refreshPermissions()
         await start()
-        loadLogFiles()
         // 手动打开（非登录项）时直接进入主窗口；首次引导未完成时由引导窗口接管；
         // 启动失败必须打开主窗口展示失败原因（SERVICE-010）。
         let launchedAtLogin = AppDelegate.launchedAsLoginItem
@@ -303,7 +296,6 @@ final class AppModel: ObservableObject {
 
     private func applyConfig(_ envelope: ConfigEnvelope) {
         config = envelope.config
-        configWarnings = envelope.warnings ?? []
         let workspace = envelope.config.workspace
         vaultPath = workspace.vaultPath
         notesDir = workspace.notesDir
@@ -386,21 +378,6 @@ final class AppModel: ObservableObject {
                 : "配置已保存；\(restart.joined(separator: "、")) 需重启服务生效"
             configNotice = notice
             serviceMessage = notice
-            lastError = nil
-        } catch {
-            configNotice = nil
-            lastError = error.localizedDescription
-        }
-    }
-
-    func exportConfigBackup() async {
-        guard host.isRunning else {
-            lastError = "服务未运行，暂不能导出配置"
-            return
-        }
-        do {
-            let result = try await client.exportConfig()
-            configNotice = "配置备份已导出"
             lastError = nil
         } catch {
             configNotice = nil
@@ -581,43 +558,15 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // MARK: - 日志
-
-    func loadLogFiles() {
-        let manager = FileManager.default
-        let items = (try? manager.contentsOfDirectory(at: RuntimePaths.logsDirectory, includingPropertiesForKeys: nil))?
-            .filter { $0.lastPathComponent.contains(".log") }
-            .map { $0.lastPathComponent }
-            .sorted() ?? []
-
-        logFiles = items.isEmpty ? ["backend.log", "launcher.log"] : items
-        if !logFiles.contains(selectedLog) {
-            selectedLog = logFiles.contains("backend.log") ? "backend.log" : (logFiles.first ?? "backend.log")
-        }
-    }
-
-    func loadLog() async {
-        let url = RuntimePaths.logsDirectory.appendingPathComponent(selectedLog)
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
-            logText = "暂无日志记录。"
-            return
-        }
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        logText = lines.suffix(400).joined(separator: "\n")
-    }
-
     // MARK: - 系统动作
 
     func openWorkbench() {
         NSWorkspace.shared.open(workbenchURL)
     }
 
-    func openLogDirectory() {
-        NSWorkspace.shared.open(RuntimePaths.logsDirectory)
-    }
-
-    func openDataDirectory() {
-        NSWorkspace.shared.open(RuntimePaths.appSupport)
+    /// 日志统一在浏览器查看：`http://127.0.0.1:<端口>/log`。
+    func openLogViewer() {
+        NSWorkspace.shared.open(host.baseURL.appendingPathComponent("log"))
     }
 
     /// 打开 / 置前桌面端主窗口。

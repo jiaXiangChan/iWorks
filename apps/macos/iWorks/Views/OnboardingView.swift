@@ -163,7 +163,7 @@ struct OnboardingView: View {
                         checkRow(item)
                     }
                     if let fails = checks.items.first(where: \.isFailure) {
-                        Text("存在未通过项（\(fails.label)）；你可以继续使用软件，稍后在「设置 › 运行环境」重新检测。")
+                        Text("存在未通过项（\(fails.label)）；你可以继续使用软件，稍后在「环境配置」重新检测。")
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }

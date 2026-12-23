@@ -6,7 +6,6 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
     case dataSources
     case environment
     case permissions
-    case logs
     case about
 
     var id: String { rawValue }
@@ -15,20 +14,18 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .monitor: return "iWorks 监控"
         case .dataSources: return "数据源"
-        case .environment: return "运行环境"
+        case .environment: return "环境配置"
         case .permissions: return "权限"
-        case .logs: return "日志"
         case .about: return "关于"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .monitor: return "实时状态及核心日志"
+        case .monitor: return "服务状态与启停"
         case .dataSources: return "Vault 与工作区目录"
-        case .environment: return "自检与首次配置引导"
+        case .environment: return "监听端口、自检与首次配置引导"
         case .permissions: return "自启动、日历与通知"
-        case .logs: return "查看运行与启动日志"
         case .about: return "版本与许可信息"
         }
     }
@@ -39,7 +36,6 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
         case .dataSources: return "folder"
         case .environment: return "slider.horizontal.3"
         case .permissions: return "lock.shield"
-        case .logs: return "doc.text"
         case .about: return "info.circle"
         }
     }
@@ -47,8 +43,8 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
 
 /// 桌面端主窗口：原生 `NavigationSplitView`（左侧导航滑轨 + 右侧工作区）。
 ///
-/// 配置、运行状态、数据源、自检、日志与系统信息都在这里完成；
-/// 浏览器只承载工作台业务页面。
+/// 配置、运行状态、数据源、自检与系统信息都在这里完成；
+/// 浏览器只承载工作台业务页面与日志查看。
 struct MainWindowView: View {
     @ObservedObject var model: AppModel
 
@@ -245,8 +241,6 @@ private struct DetailContainer: View {
             EnvironmentPage(model: model)
         case .permissions:
             PermissionsPage(model: model)
-        case .logs:
-            LogsPage(model: model)
         case .about:
             AboutPage(model: model)
         }

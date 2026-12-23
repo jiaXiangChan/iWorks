@@ -38,7 +38,7 @@ struct StatusMenuView: View {
 
         Divider()
 
-        Button("查看日志") { model.openLogDirectory() }
+        Button("查看日志") { model.openLogViewer() }
 
         Divider()
 

@@ -69,6 +69,11 @@ const WayneAPI = {
     api('/api/calendar/sync', { method: 'POST', body: JSON.stringify({}) }),
   calendarCreateEvent: (body) =>
     api('/api/calendar/events', { method: 'POST', body: JSON.stringify(body) }),
+
+  /* 日志查看（/log 页面） */
+  logFiles: () => api('/api/logs/files'),
+  logContent: (name = 'backend.log', lines = 400) =>
+    api(`/api/logs?name=${encodeURIComponent(name)}&lines=${lines}`),
 };
 
 const LauncherAPI = {

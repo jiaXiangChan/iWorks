@@ -1792,6 +1792,27 @@ select.input { cursor: pointer; }
 .manage-check span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #manage-tip { color: var(--gold); }
 
+/* ---------------------------------------------------------------- 日志查看页 */
+.logs-page { max-width: 1200px; margin: 0 auto; }
+.logs-card { padding: 18px; }
+.logs-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.log-select {
+  min-width: 160px; padding: 6px 10px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--card); color: var(--text);
+  font-family: inherit; font-size: 12.5px;
+}
+.log-select:focus { outline: none; border-color: var(--primary); }
+.logs-spacer { flex: 1; }
+.log-view {
+  margin: 0; padding: 14px 16px; min-height: 420px; max-height: 68vh; overflow: auto;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--bg-deep);
+  color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px; line-height: 1.65; white-space: pre-wrap; word-break: break-word;
+  text-align: left;
+}
+.log-view[data-empty="1"] { color: var(--muted); }
+.logs-note { margin: 10px 0 0; }
+
 /* ---------------------------------------------------------------- 响应式 */
 @media (max-width: 1080px) {
   .assets-head { grid-template-columns: minmax(0, 1fr) 118px 128px; padding: 18px 20px; }

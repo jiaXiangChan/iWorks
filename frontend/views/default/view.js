@@ -655,6 +655,29 @@
     },
   };
 
+  /* ================= 日志查看 ================= */
+  const logs = {
+    render() {
+      return `
+    <div class="logs-page">
+      <div class="page-head">
+        <h1>${icon('file-text')} 日志</h1>
+        <p class="muted-sm">查看本地服务运行日志；页面每 5 秒自动刷新，可手动刷新或切换日志文件。</p>
+      </div>
+      <section class="card logs-card">
+        <div class="logs-toolbar">
+          <select id="log-file" class="log-select" aria-label="日志文件"></select>
+          <span class="muted-sm" id="log-meta">等待读取…</span>
+          <span class="logs-spacer"></span>
+          <button class="btn small" id="log-refresh" type="button">${icon('refresh', 13)} 刷新</button>
+        </div>
+        <pre class="log-view" id="log-view">正在读取日志…</pre>
+        <p class="muted-sm logs-note">仅显示最近日志；只读查看，不会修改日志文件。</p>
+      </section>
+    </div>`;
+    },
+  };
+
   /* ================= 404 ================= */
   const notfound = {
     render() {
@@ -676,7 +699,7 @@
 
   WayneView.register('default', {
     shell,
-    pages: { briefing, assets, launcher, content, photo, learn, calendar, reminders, notfound },
+    pages: { briefing, assets, launcher, content, photo, learn, calendar, reminders, logs, notfound },
     components: {
       assets: assets.c,
       launcher: launcher.c,
