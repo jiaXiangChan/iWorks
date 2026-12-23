@@ -69,6 +69,21 @@ struct APIClient {
         return envelope.report
     }
 
+    // MARK: - 资产分类规则
+
+    func assetRules() async throws -> AssetRulesEnvelope {
+        try await get("/api/assets/rules")
+    }
+
+    func addAssetRule(_ draft: AssetRuleDraft) async throws -> AssetRulesEnvelope {
+        let data = try JSONEncoder().encode(draft)
+        return try await send("/api/assets/rules", method: "POST", body: data)
+    }
+
+    func removeAssetRule(index: Int) async throws -> AssetRulesEnvelope {
+        try await send("/api/assets/rules/\(index)", method: "DELETE", body: nil)
+    }
+
     func requestRestart() async throws -> Bool {
         struct Result: Decodable { let requested: Bool }
         let result: Result = try await send("/api/service/restart", method: "POST", body: Data("{}".utf8))

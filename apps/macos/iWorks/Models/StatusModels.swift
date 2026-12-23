@@ -55,10 +55,6 @@ struct AppConfig: Decodable {
     struct Workspace: Decodable {
         let vaultPath: String
         let ignoreDirs: [String]
-        let notesDir: String
-        let contentDir: String
-        let inspirationDir: String
-        let materialDir: String
     }
 
     struct Polling: Decodable {
@@ -98,10 +94,6 @@ struct ConfigPatch: Encodable {
     struct Workspace: Encodable {
         var vaultPath: String? = nil
         var ignoreDirs: [String]? = nil
-        var notesDir: String? = nil
-        var contentDir: String? = nil
-        var inspirationDir: String? = nil
-        var materialDir: String? = nil
     }
 
     struct Polling: Encodable {
@@ -141,6 +133,47 @@ struct DataSourceReport: Decodable {
 
 struct DataSourceEnvelope: Decodable {
     let report: DataSourceReport
+}
+
+// MARK: - 资产分类规则
+
+struct AssetRule: Decodable {
+    let path: String
+    let type: String
+    let name: String?
+    let icon: String?
+    let seq: Int?
+    let hidden: Bool?
+
+    /// 规则路径去掉通配后缀（`10_Wiki/**` → `10_Wiki`），用于展示文件夹。
+    var folderPath: String {
+        if path.hasSuffix("/**") { return String(path.dropLast(3)) }
+        return path
+    }
+
+    var displayName: String {
+        if let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return name }
+        return type
+    }
+
+    var displayIcon: String {
+        if let icon, !icon.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return icon }
+        return "📁"
+    }
+
+    var order: Int { seq ?? 0 }
+    var isCatchAll: Bool { path == "**" }
+}
+
+struct AssetRuleDraft: Encodable {
+    let path: String
+    let name: String
+    let icon: String
+    let seq: Int
+}
+
+struct AssetRulesEnvelope: Decodable {
+    let rules: [AssetRule]
 }
 
 // MARK: - 首次启动 / 环境自检 / 旧配置（PRD APP-003/004/005）

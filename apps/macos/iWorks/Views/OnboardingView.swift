@@ -230,9 +230,6 @@ struct OnboardingView: View {
         } else {
             Text("正在扫描旧版本配置…").font(.caption).foregroundStyle(.secondary)
         }
-        Text("只读取旧版本配置，不修改原文件，也不移动 Obsidian 文件；仅导入当前版本支持的项目。")
-            .font(.caption2)
-            .foregroundStyle(.secondary)
     }
 
     private func checkRow(_ item: SetupCheck) -> some View {
@@ -293,7 +290,7 @@ struct OnboardingView: View {
                 }
             }
 
-            Text("请先点「测试连接」并通过，再保存并继续。目录暂时不可访问时会给出提示，但不会影响其他功能；也可以点「稍后再说」，稍后在「设置 › 数据源」中继续配置。")
+            Text("请先测试连接通过后再保存；也可以点「稍后再说」，之后在「数据源」中继续配置。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -316,7 +313,7 @@ struct OnboardingView: View {
 
             card {
                 Text("开机自启动").font(.headline)
-                Text("默认不开启。需要随系统登录自动启动时，可在「设置 › 权限」中打开「登录时自动启动」。")
+                Text("默认不开启，需要时可在「权限」中打开「登录时自动启动」。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -325,7 +322,7 @@ struct OnboardingView: View {
             if let onboarding = model.setup?.onboarding, onboarding.completed {
                 card {
                     Text("引导已完成").font(.headline)
-                    Text("重新打开引导不会重置首次完成时间（\(onboarding.completedAt ?? "—")）。")
+                    Text("首次完成时间：\(onboarding.completedAt ?? "—")")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

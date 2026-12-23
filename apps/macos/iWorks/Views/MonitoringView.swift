@@ -36,7 +36,7 @@ struct MonitorPage: View {
     private var header: some View {
         PageHeader(
             "iWorks 监控",
-            subtitle: "本地服务的运行状态、端口与版本信息，启停服务也在这里。"
+            subtitle: "服务状态、启停与版本信息。"
         ) {
             Button {
                 Task { await model.refreshStatus() }

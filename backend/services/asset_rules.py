@@ -1,6 +1,8 @@
 """数字资产分类规则（移植自原项目 rules.py）。
 
-- 规则文件固定在 `<data_dir>/config/asset_rules.yaml`（用户可手改，首次启动从内置默认规则复制）；
+- 规则文件固定在 `<data_dir>/config/asset_rules.yaml`，分类仅按该文件中的规则生效；
+  首次启动只初始化兜底规则「其他」，其他分类规则由桌面端「数据源 › 资产分类规则」配置；
+- 旧版本首次启动复制过的内置默认分类（知识/文案/脚本…）会在启动时自动清理，仅保留兜底「其他」；
 - 按顺序匹配 path 通配（** 匹配任意层级），第一条命中生效，未命中归 `other`；
 - 规则文件变化由 AssetCenter 的轮询线程按 mtime 检测后热重载，只重算 type、不重读正文；
 - 文件缺失 / 损坏时保留上一份有效规则，绝不让分类退化或抛异常。
@@ -8,7 +10,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import re
 import shutil
 import threading
@@ -18,6 +22,48 @@ from typing import Any
 from services import yaml_lite
 
 logger = logging.getLogger("iworks.assets.rules")
+
+_RULES_HEADER = (
+    "# iWorks 数字资产分类规则（由桌面端「数据源 › 资产分类规则」与手工编辑共用）\n"
+    "# 按顺序匹配，第一条命中生效；修改后 1 轮轮询内自动重新分类（无需重启）\n"
+    "# 字段：path 路径通配 / type 类型标识 / name 分类名 / icon 图标 / seq 展示顺序（越小越靠前）\n"
+)
+
+# 兜底规则：未在软件中配置分类规则时，所有文档归入「其他」
+DEFAULT_RULES: list[dict[str, Any]] = [
+    {"path": "**", "type": "other", "name": "其他", "icon": "📁", "seq": 99}
+]
+
+# 旧版本首次启动自动复制到数据目录的内置默认规则文件头（用于识别并清理）
+_LEGACY_BUILTIN_HEADERS = (
+    "# Wayne OS 数字资产分类规则",
+    "# iWorks 数字资产分类规则（内置默认",
+)
+
+
+def _quote(value: Any) -> str:
+    """JSON 字符串即合法的 YAML 双引号标量，避免中文与特殊字符转义问题。"""
+    return json.dumps(str(value), ensure_ascii=False)
+
+
+def serialize_rules(rules: list[dict[str, Any]]) -> str:
+    """把规则列表写回 yaml_lite 可读的 YAML 子集文本。"""
+    if not rules:
+        return _RULES_HEADER + "rules: []\n"
+    lines = [_RULES_HEADER.rstrip("\n"), "rules:"]
+    for rule in rules:
+        lines.append(f'  - path: {_quote(rule.get("path", ""))}')
+        lines.append(f'    type: {_quote(rule.get("type", "other"))}')
+        lines.append(f'    name: {_quote(rule.get("name", ""))}')
+        lines.append(f'    icon: {_quote(rule.get("icon", "📁"))}')
+        try:
+            seq = int(rule.get("seq", 0) or 0)
+        except (TypeError, ValueError):
+            seq = 0
+        lines.append(f"    seq: {seq}")
+        if bool(rule.get("hidden", False)):
+            lines.append("    hidden: true")
+    return "\n".join(lines) + "\n"
 
 
 def _glob_to_regex(pattern: str) -> re.Pattern[str]:
@@ -45,15 +91,31 @@ class AssetRules:
 
     def _ensure_file(self) -> None:
         if self.path.is_file():
+            self._migrate_legacy_builtin()
             return
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             if self.bundled_default.is_file():
                 shutil.copyfile(self.bundled_default, self.path)
             else:
-                self.path.write_text("rules: []\n", encoding="utf-8")
+                self.path.write_text(serialize_rules(DEFAULT_RULES), encoding="utf-8")
         except OSError:
-            logger.warning("分类规则文件初始化失败，沿用内置默认规则", exc_info=True)
+            logger.warning("分类规则文件初始化失败，使用兜底规则", exc_info=True)
+
+    def _migrate_legacy_builtin(self) -> None:
+        """旧版本曾把内置默认分类复制到数据目录；检测到该文件时清理为仅保留兜底「其他」。"""
+        try:
+            text = self.path.read_text(encoding="utf-8")
+        except OSError:
+            return
+        head = text.lstrip("\ufeff").lstrip()
+        if not any(head.startswith(marker) for marker in _LEGACY_BUILTIN_HEADERS):
+            return
+        try:
+            self.path.write_text(serialize_rules(DEFAULT_RULES), encoding="utf-8")
+            logger.info("已清理旧版内置默认分类规则，仅保留兜底规则")
+        except OSError:
+            logger.warning("清理旧版内置分类规则失败", exc_info=True)
 
     def load(self) -> bool:
         """重新读取规则文件。返回是否成功解析并应用。"""
@@ -140,3 +202,20 @@ class AssetRules:
     def labels_dump(self) -> dict[str, dict[str, Any]]:
         with self.lock:
             return {key: dict(value) for key, value in self.labels.items()}
+
+    def save(self, rules: list[dict[str, Any]]) -> bool:
+        """原子写回规则文件并重新加载；失败时不破坏旧文件并抛出 OSError。"""
+        text = serialize_rules(rules)
+        with self.lock:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_name(f".{self.path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            try:
+                tmp.write_text(text, encoding="utf-8")
+                os.replace(tmp, self.path)
+            except OSError:
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+                raise
+        return self.load()

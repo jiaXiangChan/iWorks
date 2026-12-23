@@ -3,12 +3,27 @@ import SwiftUI
 
 // MARK: - 数据源
 
-/// 「数据源」：Obsidian Vault、工作区目录、忽略目录、日历同步与轮询间隔。
+/// 计算文件夹相对 Vault 的路径（如 `40_System` 或 `archive/old`）；Vault 根返回空串，Vault 外回落目录名。
+private func relativePathToVault(_ url: URL, vaultPath raw: String) -> String {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return url.lastPathComponent }
+    let vaultPath = URL(fileURLWithPath: (trimmed as NSString).expandingTildeInPath, isDirectory: true)
+        .standardizedFileURL.path
+    let targetPath = url.standardizedFileURL.path
+    guard targetPath != vaultPath else { return "" }
+    let prefix = vaultPath.hasSuffix("/") ? vaultPath : vaultPath + "/"
+    if targetPath.hasPrefix(prefix) {
+        return String(targetPath.dropFirst(prefix.count))
+    }
+    return url.lastPathComponent
+}
+
+/// 「数据源」：Obsidian Vault、资产分类规则、忽略目录、日历同步与轮询间隔。
 struct DataSourcesPage: View {
     @ObservedObject var model: AppModel
     @State private var testing = false
-    @State private var savingVault = false
     @State private var saving = false
+    @State private var showingRuleSheet = false
 
     private var trimmedVault: String {
         model.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -23,19 +38,23 @@ struct DataSourcesPage: View {
         PageScroll {
             PageHeader(
                 "数据源",
-                subtitle: "配置 Obsidian Vault、工作区目录、忽略目录、日历同步与轮询间隔。所有配置写入本地，只读访问用户选择的目录。"
+                subtitle: "配置 Obsidian Vault、资产分类规则、忽略目录、日历同步与轮询间隔。"
             ) {
                 Button {
-                    Task { await model.loadConfig() }
+                    Task {
+                        saving = true
+                        await model.saveWorkspaceConfig()
+                        saving = false
+                    }
                 } label: {
-                    Label("重新读取", systemImage: "arrow.clockwise")
+                    Text(saving ? "保存中…" : "保存配置")
                 }
-                .buttonStyle(.bordered)
-                .disabled(!model.state.isActive)
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.state.isActive || saving)
             }
 
             vaultCard
-            workspaceCard
+            assetRulesCard
             ignoreDirsCard
             calendarSyncCard
             pollingCard
@@ -60,6 +79,10 @@ struct DataSourcesPage: View {
         }
         .task {
             await model.refreshPermissions()
+            await model.loadAssetRules()
+        }
+        .sheet(isPresented: $showingRuleSheet) {
+            AddAssetRuleSheet(model: model)
         }
     }
 
@@ -93,18 +116,6 @@ struct DataSourcesPage: View {
                     .buttonStyle(.bordered)
                     .disabled(trimmedVault.isEmpty || testing)
 
-                    Button {
-                        Task {
-                            savingVault = true
-                            await model.saveVaultPath()
-                            savingVault = false
-                        }
-                    } label: {
-                        Text(savingVault ? "保存中…" : "保存路径")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(trimmedVault.isEmpty || savingVault || !model.state.isActive)
-
                     Spacer(minLength: 0)
                 }
 
@@ -132,47 +143,70 @@ struct DataSourcesPage: View {
                         }
                     }
                 }
-
-                CaptionNote(text: "点击「选择…」打开访达窗口选择文件夹；只读访问你选择的目录，不会移动、复制或删除原始笔记。修改路径前建议先测试连接。")
             }
         }
     }
 
-    // MARK: 工作区目录
+    // MARK: 资产分类规则
 
-    private var workspaceCard: some View {
-        Card(title: "工作区目录", icon: "square.grid.2x2") {
+    private var assetRulesCard: some View {
+        Card(title: "资产分类规则", icon: "tag") {
             VStack(alignment: .leading, spacing: 12) {
-                LazyVGrid(
-                    columns: [
-                        GridItem(.flexible(), spacing: 14, alignment: .top),
-                        GridItem(.flexible(), spacing: 14, alignment: .top),
-                    ],
-                    alignment: .leading,
-                    spacing: 12
-                ) {
-                    dirField("笔记目录", "点击选择笔记目录", value: model.notesDir) { model.notesDir = $0 }
-                    dirField("文案目录", "点击选择文案目录", value: model.contentDir) { model.contentDir = $0 }
-                    dirField("灵感目录", "点击选择灵感目录", value: model.inspirationDir) { model.inspirationDir = $0 }
-                    dirField("素材目录", "点击选择素材目录", value: model.materialDir) { model.materialDir = $0 }
+                if model.assetRules.isEmpty {
+                    Text("尚未读取到分类规则")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(model.assetRules.enumerated()), id: \.offset) { index, rule in
+                            HStack(alignment: .center, spacing: 10) {
+                                Text(rule.displayIcon)
+                                    .font(.system(size: 15))
+                                    .frame(width: 22)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(rule.displayName)
+                                            .font(.system(size: 12.5, weight: .medium))
+                                            .foregroundStyle(.primary)
+                                        Text("优先级 \(rule.order)")
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Text(rule.folderPath)
+                                        .font(.system(size: 11.5, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                }
+                                Spacer(minLength: 8)
+                                if !rule.isCatchAll {
+                                    Button("移除") {
+                                        Task { await model.removeAssetRule(at: index) }
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(BrandTheme.accent)
+                                }
+                            }
+                            .padding(.vertical, 7)
+                            if index < model.assetRules.count - 1 {
+                                Divider().opacity(0.6)
+                            }
+                        }
+                    }
                 }
-                CaptionNote(text: "工作区目录用于定位 Vault 内的笔记、文案、灵感与素材文件夹；点击「选择…」在访达中指定，留空表示尚未配置，目录暂时不可访问只提示告警，不阻断保存。")
-            }
-        }
-    }
 
-    private func dirField(
-        _ label: String,
-        _ placeholder: String,
-        value: String,
-        onPick: @escaping (String) -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-            PathPickerField(placeholder: placeholder, path: value, compact: true) {
-                chooseWorkspaceFolder(title: "选择\(label)", current: value, onPick: onPick)
+                HStack(spacing: 8) {
+                    Button {
+                        model.clearMessages()
+                        showingRuleSheet = true
+                    } label: {
+                        Label("添加分类规则", systemImage: "plus")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!model.state.isActive)
+                    Spacer(minLength: 0)
+                }
             }
         }
     }
@@ -192,29 +226,13 @@ struct DataSourcesPage: View {
         model.vaultPath = url.path
     }
 
-    @MainActor
-    private func chooseWorkspaceFolder(
-        title: String,
-        current: String,
-        onPick: @escaping (String) -> Void
-    ) {
-        let start = existingDirectory(current.trimmingCharacters(in: .whitespacesAndNewlines))
-            ?? existingDirectory(model.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines))
-        guard let url = FolderPicker.chooseFolder(
-            title: title,
-            message: "在访达中选择目录；留空表示尚未配置。",
-            startingAt: start
-        ) else { return }
-        onPick(url.path)
-    }
-
     // MARK: 忽略目录
 
     private var ignoreDirsCard: some View {
         Card(title: "忽略目录", icon: "eye.slash") {
             VStack(alignment: .leading, spacing: 12) {
                 if model.ignoreDirs.isEmpty {
-                    Text("未设置忽略目录；隐藏目录（以 . 开头）始终会跳过。")
+                    Text("未设置忽略目录")
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                 } else {
@@ -253,10 +271,6 @@ struct DataSourcesPage: View {
                     .buttonStyle(.bordered)
                     Spacer(minLength: 0)
                 }
-
-                CaptionNote(
-                    text: "在访达中选择 Vault 内的文件夹（可多选），其中的内容及子目录不会进入资产中心索引；隐藏目录始终跳过。修改后点击「保存配置」生效。"
-                )
             }
         }
     }
@@ -269,7 +283,7 @@ struct DataSourcesPage: View {
             ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
         let urls = FolderPicker.chooseFolders(
             title: "选择忽略目录",
-            message: "选择 Vault 内不需要进入资产中心索引的文件夹，可多选。",
+            message: "选择不需要进入资产中心索引的文件夹，可多选。",
             startingAt: start
         )
         guard !urls.isEmpty else { return }
@@ -283,17 +297,7 @@ struct DataSourcesPage: View {
 
     /// 忽略目录优先保存为 Vault 内相对路径（如 `40_System` 或 `archive/old`），Vault 外目录回落目录名。
     private func relativeIgnorePath(for url: URL) -> String {
-        guard let vault = existingDirectory(model.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            return url.lastPathComponent
-        }
-        let vaultPath = vault.standardizedFileURL.path
-        let targetPath = url.standardizedFileURL.path
-        guard targetPath != vaultPath else { return "" }
-        let prefix = vaultPath.hasSuffix("/") ? vaultPath : vaultPath + "/"
-        if targetPath.hasPrefix(prefix) {
-            return String(targetPath.dropFirst(prefix.count))
-        }
-        return url.lastPathComponent
+        relativePathToVault(url, vaultPath: model.vaultPath)
     }
 
     // MARK: 日历同步
@@ -362,10 +366,6 @@ struct DataSourcesPage: View {
                         Spacer(minLength: 0)
                     }
                 }
-
-                CaptionNote(
-                    text: "勾选后只同步所选日历，Web 端日历页也只显示所选日历的日程；全部不勾选表示同步全部日历。修改后点击「保存配置」生效。"
-                )
             }
         }
     }
@@ -418,27 +418,6 @@ struct DataSourcesPage: View {
                     note: "页面内容自动更新的间隔",
                     value: $model.autoRefreshSeconds
                 )
-                Divider()
-                HStack(spacing: 8) {
-                    Button {
-                        Task {
-                            saving = true
-                            await model.saveWorkspaceConfig()
-                            saving = false
-                        }
-                    } label: {
-                        Text(saving ? "保存中…" : "保存配置")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!model.state.isActive || saving)
-
-                    Button("重新读取") { Task { await model.loadConfig() } }
-                        .buttonStyle(.bordered)
-                        .disabled(!model.state.isActive)
-
-                    Spacer(minLength: 0)
-                }
-                CaptionNote(text: "修改后点击「保存配置」立即生效（含忽略目录与日历同步选择）；端口需在「环境配置」中修改。")
             }
         }
     }
@@ -480,7 +459,7 @@ struct EnvironmentPage: View {
         PageScroll {
             PageHeader(
                 "环境配置",
-                subtitle: "监听端口、首次初始化记录与八项运行环境自检。"
+                subtitle: "监听端口与运行环境自检。"
             ) {
                 Button {
                     model.openLogViewer()
@@ -541,10 +520,6 @@ struct EnvironmentPage: View {
                     .buttonStyle(.bordered)
                     .disabled(model.state.isBusy)
                 }
-
-                CaptionNote(
-                    text: "仅本机可访问；修改端口后服务会自动重启。工作台地址：\(model.workbenchURL.absoluteString)"
-                )
             }
         }
     }
@@ -575,10 +550,6 @@ struct EnvironmentPage: View {
                         .disabled(!canAct)
                     Spacer(minLength: 0)
                 }
-
-                CaptionNote(
-                    text: "三步引导：环境与旧数据 → Vault 实测 → 完成。首次启动时自动打开；重新打开不会改变首次完成时间。"
-                )
             }
         }
     }
@@ -600,7 +571,6 @@ struct EnvironmentPage: View {
                     KVRow(label: "最近启动", value: AppFormat.dateTime(model.setup?.lastBootAt), mono: true)
                     KVRow(label: "启动次数", value: model.setup.map { "第 \($0.bootCount) 次" } ?? "—")
                 }
-                CaptionNote(text: "首次启动会完成必要初始化，之后每次启动只记录启动次数。")
             }
         }
     }
@@ -650,10 +620,6 @@ struct EnvironmentPage: View {
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                 }
-
-                CaptionNote(
-                    text: "自检会检查运行环境并标出需要处理的项目；即使存在未通过项，也可以继续使用软件。"
-                )
             }
         }
     }
@@ -729,7 +695,7 @@ struct PermissionsPage: View {
         PageScroll {
             PageHeader(
                 "权限",
-                subtitle: "登录项自启动、日历与通知的授权状态。未授权的权限不会影响其他功能运行。"
+                subtitle: "登录项自启动、日历与通知授权。"
             ) {
                 Button {
                     Task { await model.refreshPermissions() }
@@ -772,8 +738,6 @@ struct PermissionsPage: View {
                     )
                 }
 
-                CaptionNote(text: model.startupState.detail)
-
                 if let failure = model.startupError {
                     ErrorCallout(text: "自启动设置失败：\(failure)")
                 }
@@ -797,7 +761,9 @@ struct PermissionsPage: View {
                     Spacer(minLength: 8)
                     StatusChip(text: model.calendarPermission.title, tint: calendarTint)
                 }
-                CaptionNote(text: model.calendarPermission.guidance)
+                if !model.calendarPermission.isUsable {
+                    CaptionNote(text: model.calendarPermission.guidance)
+                }
                 HStack(spacing: 8) {
                     if model.calendarPermission.canRequest {
                         Button("申请日历权限") {
@@ -831,7 +797,6 @@ struct PermissionsPage: View {
                     Spacer(minLength: 8)
                     StatusChip(text: model.notificationStatus, tint: notificationTint)
                 }
-                CaptionNote(text: "用于后台任务完成或异常提醒；敏感操作仍以日志为准。")
                 HStack(spacing: 8) {
                     Button("申请通知权限") {
                         Task { await model.requestNotificationAccess() }
@@ -881,6 +846,152 @@ struct AboutPage: View {
                     KVRow(label: "开源许可", value: "见项目 LICENSE 文件")
                 }
             }
+        }
+    }
+}
+
+// MARK: - 添加分类规则
+
+/// 「资产分类规则」新增表单：选择 Vault 内文件夹并填写分类名、图标与优先级。
+private struct AddAssetRuleSheet: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var folderPath = ""
+    @State private var name = ""
+    @State private var icon = "📁"
+    @State private var seqText: String
+    @State private var saving = false
+    @State private var localError: String?
+
+    init(model: AppModel) {
+        self.model = model
+        let next = (model.assetRules.map(\.order).max() ?? 0) + 1
+        _seqText = State(initialValue: String(next))
+    }
+
+    private var trimmedFolder: String {
+        folderPath.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var trimmedIcon: String {
+        let value = icon.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? "📁" : value
+    }
+
+    private var seqValue: Int? {
+        Int(seqText.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private var canSubmit: Bool {
+        guard !trimmedFolder.isEmpty, !trimmedName.isEmpty, !saving else { return false }
+        guard let seq = seqValue else { return false }
+        return (0...9999).contains(seq)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("添加分类规则")
+                .font(.system(size: 16, weight: .semibold))
+
+            field("文件夹") {
+                PathPickerField(placeholder: "选择 Vault 内的文件夹", path: folderPath, compact: true) {
+                    chooseFolder()
+                }
+            }
+
+            field("分类名") {
+                TextField("例如：知识", text: $name)
+                    .textFieldStyle(.roundedBorder)
+            }
+
+            field("图标") {
+                TextField("例如：📘", text: $icon)
+                    .textFieldStyle(.roundedBorder)
+            }
+
+            field("优先级") {
+                TextField("数字越小越靠前", text: $seqText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 140)
+            }
+
+            if let message = localError ?? model.lastError {
+                ErrorCallout(text: message)
+            }
+
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Button("取消") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(saving ? "添加中…" : "添加") {
+                    Task { await submit() }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canSubmit)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+
+    private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+            content()
+        }
+    }
+
+    @MainActor
+    private func chooseFolder() {
+        let raw = model.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else {
+            localError = "请先在数据源中选择 Obsidian Vault"
+            return
+        }
+        let expanded = (raw as NSString).expandingTildeInPath
+        let start = URL(fileURLWithPath: expanded, isDirectory: true)
+        guard let url = FolderPicker.chooseFolder(
+            title: "选择分类文件夹",
+            message: "选择需要归入该分类的 Vault 文件夹。",
+            startingAt: start
+        ) else { return }
+        let rel = relativePathToVault(url, vaultPath: raw)
+        guard !rel.isEmpty else {
+            localError = "请选择 Vault 内的子文件夹"
+            return
+        }
+        localError = nil
+        folderPath = rel
+        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            name = url.lastPathComponent
+        }
+    }
+
+    private func submit() async {
+        guard let seq = seqValue, (0...9999).contains(seq) else {
+            localError = "优先级需为 0 到 9999 的整数"
+            return
+        }
+        localError = nil
+        saving = true
+        let ok = await model.addAssetRule(
+            path: trimmedFolder,
+            name: trimmedName,
+            icon: trimmedIcon,
+            seq: seq
+        )
+        saving = false
+        if ok {
+            dismiss()
+        } else {
+            localError = model.lastError ?? "添加分类规则失败"
         }
     }
 }

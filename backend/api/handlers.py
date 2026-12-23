@@ -428,6 +428,38 @@ def assets_scan(app: "Application", request: ApiRequest, params: dict[str, str])
     return ApiResponse.json(result)
 
 
+def assets_rules(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    return ApiResponse.json(_asset_center(app).rules_payload())
+
+
+def asset_rule_add(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    center = _asset_center(app)
+    body = request.json()
+    try:
+        payload = center.add_rule(
+            path=str(body.get("path") or ""),
+            name=str(body.get("name") or ""),
+            icon=str(body.get("icon") or ""),
+            seq=body.get("seq"),
+        )
+    except ValueError as exc:
+        raise ApiError(422, "invalid_asset_rule", str(exc)) from exc
+    return ApiResponse.json(payload, status=201)
+
+
+def asset_rule_remove(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    center = _asset_center(app)
+    try:
+        index = int(params["index"])
+    except (TypeError, ValueError):
+        raise ApiError(400, "invalid_rule_index", "规则序号必须是整数") from None
+    try:
+        payload = center.remove_rule(index)
+    except ValueError as exc:
+        raise ApiError(422, "invalid_asset_rule", str(exc)) from exc
+    return ApiResponse.json(payload)
+
+
 def asset_content(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
     center = _asset_center(app)
     try:

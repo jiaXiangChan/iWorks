@@ -118,9 +118,10 @@
     const total = stats.total || 0;
     cardBox.innerHTML = visible.map(([type, label]) => {
       const count = (stats.by_type && stats.by_type[type]) || 0;
+      const iconHtml = label.icon ? esc(label.icon) : WayneView.typeIcon(type);
       return V().c.catCard(
         type,
-        WayneView.typeIcon(type),
+        iconHtml,
         label.name || type,
         count,
         total,

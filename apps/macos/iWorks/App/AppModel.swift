@@ -22,15 +22,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var dataSourceReport: DataSourceReport?
     @Published var vaultPath: String = ""
     @Published var ignoreDirs: [String] = []
-    @Published var notesDir: String = ""
-    @Published var contentDir: String = ""
-    @Published var inspirationDir: String = ""
-    @Published var materialDir: String = ""
     @Published var vaultPollSeconds: Int = 30
     @Published var autoRefreshSeconds: Int = 60
     @Published var calendarNames: [String] = []
     @Published private(set) var systemCalendars: [String] = []
     @Published var port: Int
+    @Published var assetRules: [AssetRule] = []
 
     // MARK: - 权限
     @Published private(set) var startupState: LaunchAtLoginState = .unavailable
@@ -302,10 +299,6 @@ final class AppModel: ObservableObject {
         let workspace = envelope.config.workspace
         vaultPath = workspace.vaultPath
         ignoreDirs = workspace.ignoreDirs
-        notesDir = workspace.notesDir
-        contentDir = workspace.contentDir
-        inspirationDir = workspace.inspirationDir
-        materialDir = workspace.materialDir
         let polling = envelope.config.polling
         vaultPollSeconds = polling.vaultPollSeconds
         autoRefreshSeconds = polling.autoRefreshSeconds
@@ -355,7 +348,63 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 保存工作区目录与轮询配置（浏览器只作工作台，配置统一在桌面端软件完成）。
+    /// 读取资产分类规则列表（与 Web 端分类卡片使用同一份规则文件）。
+    func loadAssetRules() async {
+        guard host.isRunning else { return }
+        do {
+            let envelope = try await client.assetRules()
+            assetRules = envelope.rules
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// 新增分类规则并立即重分类；成功后刷新列表。
+    @discardableResult
+    func addAssetRule(path: String, name: String, icon: String, seq: Int) async -> Bool {
+        guard host.isRunning else {
+            lastError = "服务未运行，暂不能保存分类规则"
+            return false
+        }
+        do {
+            let envelope = try await client.addAssetRule(
+                AssetRuleDraft(path: path, name: name, icon: icon, seq: seq)
+            )
+            assetRules = envelope.rules
+            configNotice = "分类规则已添加"
+            lastError = nil
+            return true
+        } catch {
+            configNotice = nil
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
+    /// 移除指定序号的分类规则。
+    func removeAssetRule(at index: Int) async {
+        guard host.isRunning else {
+            lastError = "服务未运行，暂不能修改分类规则"
+            return
+        }
+        do {
+            let envelope = try await client.removeAssetRule(index: index)
+            assetRules = envelope.rules
+            configNotice = "分类规则已移除"
+            lastError = nil
+        } catch {
+            configNotice = nil
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// 清空页面提示与错误（打开新增表单前调用）。
+    func clearMessages() {
+        configNotice = nil
+        lastError = nil
+    }
+
+    /// 保存数据源与轮询配置（浏览器只作工作台，配置统一在桌面端软件完成）。
     func saveWorkspaceConfig() async {
         guard host.isRunning else {
             lastError = "服务未运行，暂不能保存配置"
@@ -364,11 +413,7 @@ final class AppModel: ObservableObject {
         let patch = ConfigPatch(
             workspace: .init(
                 vaultPath: vaultPath.trimmingCharacters(in: .whitespacesAndNewlines),
-                ignoreDirs: ignoreDirs,
-                notesDir: notesDir.trimmingCharacters(in: .whitespacesAndNewlines),
-                contentDir: contentDir.trimmingCharacters(in: .whitespacesAndNewlines),
-                inspirationDir: inspirationDir.trimmingCharacters(in: .whitespacesAndNewlines),
-                materialDir: materialDir.trimmingCharacters(in: .whitespacesAndNewlines)
+                ignoreDirs: ignoreDirs
             ),
             polling: .init(
                 vaultPollSeconds: vaultPollSeconds,

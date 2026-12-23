@@ -6,7 +6,7 @@
   绝不创建、修改、移动或删除 Vault 内的任何文件；
 - **索引缓存**：`<data_dir>/cache/assets/{assets.json,last_scan.json}`（派生数据，可随时重建）；
 - **本地备注**：`<data_dir>/notes/<asset_id>.json`（用户数据，独立于索引，不写回 Obsidian）；
-- **分类规则**：`<data_dir>/config/asset_rules.yaml`（首次启动从内置默认规则复制）；
+- **分类规则**：`<data_dir>/config/asset_rules.yaml`（只按该文件规则分类，首次启动仅初始化兜底「其他」；规则由桌面端「数据源 › 资产分类规则」配置）；
 - **轮询**：后台线程按 `polling.vault_poll_seconds` 增量扫描（mtime_ns + size 判断变化），
   同时检测分类规则文件 mtime 变化，只重算 type 不重读正文。
 
@@ -74,6 +74,29 @@ def _poll_seconds(value: Any) -> int:
     except (TypeError, ValueError):
         number = 30
     return max(5, number)
+
+
+def _rule_seq(item: dict[str, Any]) -> int:
+    try:
+        return int(item.get("seq", 0) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _normalize_rule_folder(value: str) -> str:
+    """把用户选择的文件夹规范成 Vault 内相对路径（去掉首尾 / 与 /**）。"""
+    raw = str(value or "").strip().replace("\\", "/")
+    if raw.endswith("/**"):
+        raw = raw[:-3]
+    raw = raw.strip("/")
+    if not raw or raw in {".", "**"}:
+        raise ValueError("请选择 Vault 内的子文件夹")
+    if "*" in raw:
+        raise ValueError("文件夹路径不能包含通配符")
+    parts = [part for part in raw.split("/") if part]
+    if any(part in {".", ".."} for part in parts):
+        raise ValueError("文件夹路径不合法")
+    return "/".join(parts)
 
 
 def _normalize_frontmatter(value: Any) -> dict[str, Any]:
@@ -166,6 +189,8 @@ class AssetCenter:
         # 资产数据只来自「数据源」页面配置的 Vault：未配置 Vault 时不展示旧缓存索引
         if self.vault:
             self._load_index()
+            # 启动时按当前分类规则校正缓存中的 type（规则被清理或修改后立即生效）
+            self._sync_types_with_rules()
 
     # ---------------------------------------------------------------- 索引持久化
 
@@ -329,6 +354,19 @@ class AssetCenter:
             self.rev += 1
             self.write_index(flush_last_scan=False)
 
+    def _sync_types_with_rules(self) -> None:
+        """启动加载索引后按当前规则校正 type；无变化时不改修订号也不写盘。"""
+        changed = False
+        with self._lock:
+            for asset in self.assets.values():
+                new_type = self.rules.classify(asset["path"])
+                if asset.get("type") != new_type:
+                    asset["type"] = new_type
+                    changed = True
+            if changed:
+                self.rev += 1
+                self.write_index(flush_last_scan=False)
+
     # ---------------------------------------------------------------- 生命周期与轮询
 
     def start(self) -> None:
@@ -443,6 +481,86 @@ class AssetCenter:
 
     def meta(self) -> dict[str, Any]:
         return {"labels": self.rules.labels_dump()}
+
+    # ---------------------------------------------------------------- 分类规则维护
+
+    def rules_payload(self) -> dict[str, Any]:
+        return {"rules": self.rules.raw_dump(), "labels": self.rules.labels_dump()}
+
+    def add_rule(self, *, path: str, name: str, icon: str = "", seq: Any = None) -> dict[str, Any]:
+        """新增一条分类规则：path 为 Vault 内文件夹相对路径，按顺序匹配，新规则插在兜底规则 ** 之前。"""
+        rel = _normalize_rule_folder(path)
+        clean_name = str(name or "").strip()
+        if not clean_name:
+            raise ValueError("请填写分类名")
+        clean_icon = str(icon or "").strip() or "📁"
+        with self._lock:
+            vault = self.vault
+        if not vault:
+            raise ValueError("请先在数据源中配置 Obsidian Vault")
+        if not (Path(vault) / rel).is_dir():
+            raise ValueError(f"Vault 中不存在该文件夹：{rel}")
+
+        existing = self.rules.raw_dump()
+        pattern = f"{rel}/**"
+        if any(str(item.get("path") or "") == pattern for item in existing):
+            raise ValueError("该文件夹已有分类规则")
+
+        if seq is None or str(seq).strip() == "":
+            parsed_seq = max((_rule_seq(item) for item in existing), default=0) + 1
+        else:
+            try:
+                parsed_seq = int(seq)
+            except (TypeError, ValueError):
+                raise ValueError("优先级需为整数") from None
+            if not 0 <= parsed_seq <= 9999:
+                raise ValueError("优先级需在 0 到 9999 之间")
+
+        type_name = ""
+        for item in existing:
+            if str(item.get("name") or "").strip() == clean_name:
+                type_name = str(item.get("type") or "")
+                if type_name:
+                    break
+        if not type_name:
+            type_name = "cat_" + hashlib.sha1(rel.encode("utf-8")).hexdigest()[:8]
+
+        rule = {
+            "path": pattern,
+            "type": type_name,
+            "name": clean_name,
+            "icon": clean_icon,
+            "seq": parsed_seq,
+        }
+        updated = list(existing)
+        insert_at = next(
+            (index for index, item in enumerate(updated) if str(item.get("path") or "") == "**"),
+            len(updated),
+        )
+        updated.insert(insert_at, rule)
+        if not self.rules.save(updated):
+            raise ValueError("分类规则保存失败")
+        self._reclassify()
+        self.logger.info("asset rule added", extra={"path": pattern, "type": type_name})
+        return {"rule": rule, **self.rules_payload()}
+
+    def remove_rule(self, index: int) -> dict[str, Any]:
+        """按规则文件中的序号移除一条分类规则；默认兜底规则 ** 不可删除。"""
+        existing = self.rules.raw_dump()
+        if index < 0 or index >= len(existing):
+            raise ValueError("分类规则不存在")
+        target = existing[index]
+        if str(target.get("path") or "") == "**":
+            raise ValueError("默认兜底规则不可删除")
+        updated = [item for position, item in enumerate(existing) if position != index]
+        if not self.rules.save(updated):
+            raise ValueError("分类规则保存失败")
+        self._reclassify()
+        self.logger.info(
+            "asset rule removed",
+            extra={"path": target.get("path"), "type": target.get("type")},
+        )
+        return self.rules_payload()
 
     def list_assets(self, type_filter: str = "", *, page: int = 1, page_size: int = 50) -> dict[str, Any]:
         with self._lock:
