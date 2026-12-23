@@ -127,6 +127,21 @@ enum CalendarManager {
         return granted
     }
 
+    /// 读取系统日历名称列表（已授权时返回去重排序后的标题，否则返回空数组）。
+    @MainActor
+    static func availableCalendars() -> [String] {
+        guard currentStatus().isUsable else { return [] }
+        let store = EKEventStore()
+        var seen = Set<String>()
+        var titles: [String] = []
+        for calendar in store.calendars(for: .event) {
+            let title = (calendar.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty, seen.insert(title).inserted else { continue }
+            titles.append(title)
+        }
+        return titles.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     /// 打开系统设置里的日历隐私面板（PERM-005）。
     @MainActor
     static func openSystemSettings() {

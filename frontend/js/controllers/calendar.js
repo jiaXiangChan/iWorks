@@ -15,6 +15,7 @@
   let curDate = new Date();
   let selectedDate = new Date();
   let events = [];
+  let calendars = [];
   let syncedAt = '';
   let agent = { connected: false, last_seen_at: '' };
   let loadFailed = false;
@@ -79,6 +80,15 @@
     if (todayCount) todayCount.textContent = String(events.filter((ev) => onDate(ev, new Date())).length);
   }
 
+  function renderCalendars() {
+    const box = el('cal-calendars');
+    if (!box) return;
+    box.hidden = !calendars.length;
+    box.innerHTML = calendars
+      .map((name) => `<span class="cal-chip">${esc(name)}</span>`)
+      .join('');
+  }
+
   function renderAll() {
     const comp = V().c;
     const title = el('cal-title');
@@ -92,6 +102,7 @@
     if (detailTitle) detailTitle.textContent = detail.title;
     if (detailCount) detailCount.textContent = detail.count;
     if (box) box.innerHTML = detail.html;
+    renderCalendars();
     renderStats();
     renderStatus();
   }
@@ -102,6 +113,7 @@
     const r = await WayneAPI.calendarEvents();
     if (r.ok) {
       events = Array.isArray(r.list) ? r.list : [];
+      calendars = Array.isArray(r.calendars) ? r.calendars : [];
       syncedAt = r.synced_at || '';
       agent = r.agent || { connected: false, last_seen_at: '' };
       loadFailed = false;

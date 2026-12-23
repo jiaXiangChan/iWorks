@@ -134,7 +134,7 @@
       <div class="assets-head">
         <div class="assets-intro">
           <p class="assets-kicker">OBSIDIAN VAULT</p>
-          <p class="assets-desc">仅索引 Obsidian 中的 Markdown 文档，按分类汇总，支持预览与本地备注；不会修改 Vault 内的任何文件。</p>
+          <p class="assets-desc">数据来自桌面端「数据源」配置的 Obsidian Vault，仅索引 Markdown 文档，按分类汇总，支持预览与本地备注；不会修改 Vault 内的任何文件。</p>
           <div class="scan-row">
             <span class="scan-dot is-idle" id="scan-dot"></span>
             <span id="scan-state">等待扫描</span>
@@ -471,6 +471,7 @@
           <span class="scan-dot is-idle" id="cal-dot"></span>
           <span id="cal-status">正在读取日程…</span>
         </div>
+        <div class="cal-calendars" id="cal-calendars" hidden></div>
       </div>
       <div class="stat-block">
         <div class="st-label">日程</div>

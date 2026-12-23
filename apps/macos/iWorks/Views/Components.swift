@@ -190,6 +190,33 @@ enum FolderPicker {
         }
         return panel.runModal() == .OK ? panel.url : nil
     }
+
+    /// 弹出系统目录选择面板（可多选目录）；取消返回空数组。
+    @MainActor
+    static func chooseFolders(
+        title: String,
+        message: String? = nil,
+        startingAt: URL? = nil
+    ) -> [URL] {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.title = title
+        panel.message = message ?? ""
+        panel.prompt = "选择"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.canCreateDirectories = false
+        panel.resolvesAliases = true
+        if let startingAt {
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: startingAt.path, isDirectory: &isDirectory),
+               isDirectory.boolValue {
+                panel.directoryURL = startingAt
+            }
+        }
+        return panel.runModal() == .OK ? panel.urls : []
+    }
 }
 
 /// 数据源路径选择卡片：只读展示当前路径，点击弹出访达窗口重新选择。

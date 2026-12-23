@@ -21,12 +21,15 @@ final class AppModel: ObservableObject {
     @Published private(set) var config: AppConfig?
     @Published private(set) var dataSourceReport: DataSourceReport?
     @Published var vaultPath: String = ""
+    @Published var ignoreDirs: [String] = []
     @Published var notesDir: String = ""
     @Published var contentDir: String = ""
     @Published var inspirationDir: String = ""
     @Published var materialDir: String = ""
     @Published var vaultPollSeconds: Int = 30
     @Published var autoRefreshSeconds: Int = 60
+    @Published var calendarNames: [String] = []
+    @Published private(set) var systemCalendars: [String] = []
     @Published var port: Int
 
     // MARK: - 权限
@@ -298,6 +301,7 @@ final class AppModel: ObservableObject {
         config = envelope.config
         let workspace = envelope.config.workspace
         vaultPath = workspace.vaultPath
+        ignoreDirs = workspace.ignoreDirs
         notesDir = workspace.notesDir
         contentDir = workspace.contentDir
         inspirationDir = workspace.inspirationDir
@@ -305,6 +309,7 @@ final class AppModel: ObservableObject {
         let polling = envelope.config.polling
         vaultPollSeconds = polling.vaultPollSeconds
         autoRefreshSeconds = polling.autoRefreshSeconds
+        calendarNames = envelope.config.calendar.names
     }
 
     /// 启动参数里的端口是「管理层事实」，后端配置里的端口是「持久化事实」。
@@ -359,6 +364,7 @@ final class AppModel: ObservableObject {
         let patch = ConfigPatch(
             workspace: .init(
                 vaultPath: vaultPath.trimmingCharacters(in: .whitespacesAndNewlines),
+                ignoreDirs: ignoreDirs,
                 notesDir: notesDir.trimmingCharacters(in: .whitespacesAndNewlines),
                 contentDir: contentDir.trimmingCharacters(in: .whitespacesAndNewlines),
                 inspirationDir: inspirationDir.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -367,7 +373,8 @@ final class AppModel: ObservableObject {
             polling: .init(
                 vaultPollSeconds: vaultPollSeconds,
                 autoRefreshSeconds: autoRefreshSeconds
-            )
+            ),
+            calendar: .init(names: calendarNames)
         )
         do {
             let envelope = try await client.updateConfig(patch)
@@ -379,6 +386,8 @@ final class AppModel: ObservableObject {
             configNotice = notice
             serviceMessage = notice
             lastError = nil
+            // 日历选择变化后立即补一次快照，让 Web 端尽快只显示所选日历
+            calendarAgent.syncSnapshotNow(client: client)
         } catch {
             configNotice = nil
             lastError = error.localizedDescription
@@ -502,6 +511,12 @@ final class AppModel: ObservableObject {
         startupState = StartupManager.state
         applyCalendarPermission(CalendarManager.currentStatus())
         notificationStatus = NotificationManager.statusTitle(await NotificationManager.authorizationStatus())
+        refreshSystemCalendars()
+    }
+
+    /// 读取系统日历名称列表，供「数据源」页选择要同步/展示的日历。
+    func refreshSystemCalendars() {
+        systemCalendars = CalendarManager.availableCalendars()
     }
 
     /// 更新日历授权状态；从未授权变为可用时立即补同步一次日程。
@@ -509,6 +524,11 @@ final class AppModel: ObservableObject {
         let previous = calendarPermission
         if calendarPermission != status {
             calendarPermission = status
+        }
+        if status.isUsable {
+            refreshSystemCalendars()
+        } else {
+            systemCalendars = []
         }
         if !previous.isUsable, status.isUsable, host.isRunning {
             calendarAgent.syncSnapshotNow(client: client)

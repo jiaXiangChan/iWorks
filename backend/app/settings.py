@@ -75,7 +75,12 @@ def normalize(raw: dict[str, Any], defaults: dict[str, Any] | None = None) -> di
         ignore_items = list(ignore_raw)
     else:
         ignore_items = []
-    workspace["ignore_dirs"] = [str(item).strip() for item in ignore_items if str(item).strip()]
+    ignore_items_text: list[str] = []
+    for item in ignore_items:
+        text = str(item).strip().strip("/")
+        if text and text not in ignore_items_text:
+            ignore_items_text.append(text)
+    workspace["ignore_dirs"] = ignore_items_text
     for key, value in list(workspace.items()):
         if key == "ignore_dirs":
             continue

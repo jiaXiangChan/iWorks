@@ -163,7 +163,9 @@ class AssetCenter:
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
-        self._load_index()
+        # 资产数据只来自「数据源」页面配置的 Vault：未配置 Vault 时不展示旧缓存索引
+        if self.vault:
+            self._load_index()
 
     # ---------------------------------------------------------------- 索引持久化
 
@@ -216,10 +218,19 @@ class AssetCenter:
             new_last_scan: dict[str, list[int]] = {}
             changed = 0
             path_to_id = {asset["path"]: asset["id"] for asset in self.assets.values()}
-            ignore = set(self.ignore_dirs)
+            ignore = {item.strip("/") for item in self.ignore_dirs if item.strip("/")}
             for root, dirs, files in os.walk(vault):
-                # 跳过隐藏目录 + 用户配置的忽略目录（连同子目录全部忽略）
-                dirs[:] = [name for name in dirs if not name.startswith(".") and name not in ignore]
+                rel_root = os.path.relpath(root, vault).replace(os.sep, "/")
+                # 跳过隐藏目录 + 用户配置的忽略目录（兼容仅目录名与 Vault 内相对路径，连同子目录全部忽略）
+                kept_dirs: list[str] = []
+                for name in dirs:
+                    if name.startswith("."):
+                        continue
+                    rel_dir = name if rel_root == "." else f"{rel_root}/{name}"
+                    if name in ignore or rel_dir in ignore:
+                        continue
+                    kept_dirs.append(name)
+                dirs[:] = kept_dirs
                 for filename in files:
                     if not filename.lower().endswith(".md"):
                         continue

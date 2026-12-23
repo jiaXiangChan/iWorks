@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - 数据源
 
-/// 「数据源」：Obsidian Vault、工作区目录与轮询间隔。
+/// 「数据源」：Obsidian Vault、工作区目录、忽略目录、日历同步与轮询间隔。
 struct DataSourcesPage: View {
     @ObservedObject var model: AppModel
     @State private var testing = false
@@ -23,7 +23,7 @@ struct DataSourcesPage: View {
         PageScroll {
             PageHeader(
                 "数据源",
-                subtitle: "配置 Obsidian Vault、工作区目录与轮询间隔。所有配置写入本地，只读访问用户选择的目录。"
+                subtitle: "配置 Obsidian Vault、工作区目录、忽略目录、日历同步与轮询间隔。所有配置写入本地，只读访问用户选择的目录。"
             ) {
                 Button {
                     Task { await model.loadConfig() }
@@ -36,6 +36,8 @@ struct DataSourcesPage: View {
 
             vaultCard
             workspaceCard
+            ignoreDirsCard
+            calendarSyncCard
             pollingCard
 
             if let notice = model.configNotice {
@@ -55,6 +57,9 @@ struct DataSourcesPage: View {
             if let error = model.lastError {
                 ErrorCallout(text: error)
             }
+        }
+        .task {
+            await model.refreshPermissions()
         }
     }
 
@@ -203,6 +208,191 @@ struct DataSourcesPage: View {
         onPick(url.path)
     }
 
+    // MARK: 忽略目录
+
+    private var ignoreDirsCard: some View {
+        Card(title: "忽略目录", icon: "eye.slash") {
+            VStack(alignment: .leading, spacing: 12) {
+                if model.ignoreDirs.isEmpty {
+                    Text("未设置忽略目录；隐藏目录（以 . 开头）始终会跳过。")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(model.ignoreDirs.enumerated()), id: \.offset) { index, dir in
+                            HStack(spacing: 8) {
+                                Image(systemName: "folder")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(BrandTheme.accent)
+                                Text(dir)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundStyle(.primary)
+                                    .textSelection(.enabled)
+                                Spacer(minLength: 8)
+                                Button("移除") {
+                                    model.ignoreDirs.removeAll { $0 == dir }
+                                }
+                                .buttonStyle(.borderless)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(BrandTheme.accent)
+                            }
+                            .padding(.vertical, 7)
+                            if index < model.ignoreDirs.count - 1 {
+                                Divider().opacity(0.6)
+                            }
+                        }
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Button {
+                        chooseIgnoreFolders()
+                    } label: {
+                        Label("添加忽略目录", systemImage: "plus")
+                    }
+                    .buttonStyle(.bordered)
+                    Spacer(minLength: 0)
+                }
+
+                CaptionNote(
+                    text: "在访达中选择 Vault 内的文件夹（可多选），其中的内容及子目录不会进入资产中心索引；隐藏目录始终跳过。修改后点击「保存配置」生效。"
+                )
+            }
+        }
+    }
+
+    @MainActor
+    private func chooseIgnoreFolders() {
+        let vault = existingDirectory(model.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines))
+        let start = vault
+            ?? existingDirectory(model.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines))
+            ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        let urls = FolderPicker.chooseFolders(
+            title: "选择忽略目录",
+            message: "选择 Vault 内不需要进入资产中心索引的文件夹，可多选。",
+            startingAt: start
+        )
+        guard !urls.isEmpty else { return }
+        for url in urls {
+            let item = relativeIgnorePath(for: url)
+            if !item.isEmpty, !model.ignoreDirs.contains(item) {
+                model.ignoreDirs.append(item)
+            }
+        }
+    }
+
+    /// 忽略目录优先保存为 Vault 内相对路径（如 `40_System` 或 `archive/old`），Vault 外目录回落目录名。
+    private func relativeIgnorePath(for url: URL) -> String {
+        guard let vault = existingDirectory(model.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            return url.lastPathComponent
+        }
+        let vaultPath = vault.standardizedFileURL.path
+        let targetPath = url.standardizedFileURL.path
+        guard targetPath != vaultPath else { return "" }
+        let prefix = vaultPath.hasSuffix("/") ? vaultPath : vaultPath + "/"
+        if targetPath.hasPrefix(prefix) {
+            return String(targetPath.dropFirst(prefix.count))
+        }
+        return url.lastPathComponent
+    }
+
+    // MARK: 日历同步
+
+    private var calendarSyncCard: some View {
+        Card(title: "日历同步", icon: "calendar") {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    StatusChip(
+                        text: model.calendarNames.isEmpty ? "同步全部日历" : "已选 \(model.calendarNames.count) 个日历",
+                        tint: model.calendarNames.isEmpty ? .secondary : .green
+                    )
+                    Spacer(minLength: 0)
+                }
+
+                if !model.calendarPermission.isUsable {
+                    Text(model.calendarPermission.title)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    CaptionNote(text: model.calendarPermission.guidance)
+                    HStack(spacing: 8) {
+                        if model.calendarPermission.canRequest {
+                            Button("申请日历权限") {
+                                Task { await model.requestCalendarAccess() }
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        if model.calendarPermission.needsSystemSettings {
+                            Button("打开系统设置") {
+                                CalendarManager.openSystemSettings()
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        Button("重新检测") {
+                            Task { await model.refreshPermissions() }
+                        }
+                        .buttonStyle(.bordered)
+                        Spacer(minLength: 0)
+                    }
+                } else {
+                    let options = calendarOptions
+                    if options.isEmpty {
+                        Text("尚未读取到系统日历")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(options, id: \.self) { name in
+                                Toggle(isOn: calendarBinding(name)) {
+                                    Text(name)
+                                        .font(.system(size: 12.5))
+                                        .foregroundStyle(.primary)
+                                }
+                                .toggleStyle(.checkbox)
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        Button {
+                            model.refreshSystemCalendars()
+                        } label: {
+                            Label("刷新日历列表", systemImage: "arrow.clockwise")
+                        }
+                        .buttonStyle(.bordered)
+                        Spacer(minLength: 0)
+                    }
+                }
+
+                CaptionNote(
+                    text: "勾选后只同步所选日历，Web 端日历页也只显示所选日历的日程；全部不勾选表示同步全部日历。修改后点击「保存配置」生效。"
+                )
+            }
+        }
+    }
+
+    private var calendarOptions: [String] {
+        var names = model.systemCalendars
+        for name in model.calendarNames where !names.contains(name) {
+            names.append(name)
+        }
+        return names
+    }
+
+    private func calendarBinding(_ name: String) -> Binding<Bool> {
+        Binding(
+            get: { model.calendarNames.contains(name) },
+            set: { enabled in
+                if enabled {
+                    if !model.calendarNames.contains(name) {
+                        model.calendarNames.append(name)
+                    }
+                } else {
+                    model.calendarNames.removeAll { $0 == name }
+                }
+            }
+        )
+    }
+
     private func existingDirectory(_ raw: String) -> URL? {
         guard !raw.isEmpty else { return nil }
         let expanded = (raw as NSString).expandingTildeInPath
@@ -248,7 +438,7 @@ struct DataSourcesPage: View {
 
                     Spacer(minLength: 0)
                 }
-                CaptionNote(text: "配置保存后立即生效；端口需在「环境配置」中修改。")
+                CaptionNote(text: "修改后点击「保存配置」立即生效（含忽略目录与日历同步选择）；端口需在「环境配置」中修改。")
             }
         }
     }

@@ -148,6 +148,27 @@
   line-height: 1.5;
 }
 
+.cal-calendars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cal-calendars[hidden] { display: none; }
+.cal-chip {
+  max-width: 180px;
+  padding: 2px 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: rgba(var(--primary-rgb), 0.10);
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
 @media (max-width: 1080px) {
   .calendar-grid { gap: 4px; padding: 9px; }
   .cal-day { min-height: 66px; padding: 6px 5px; }

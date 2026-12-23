@@ -219,15 +219,20 @@ class CalendarCenter:
                 return {
                     "list": [],
                     "count": 0,
+                    "calendars": [],
                     "synced_at": "",
                     "range": None,
                     "source": "",
                     "agent": status,
                 }
-            events = [ev for ev in data.get("list") or [] if isinstance(ev, dict)]
+            raw_events = [ev for ev in data.get("list") or [] if isinstance(ev, dict)]
+            # 读取时再按当前配置过滤一次：桌面端改了日历选择后，旧缓存也立即只展示选中的日历
+            events = _filter_by_names(raw_events, self._calendar_config().get("names"))
+            calendars = sorted({str(ev.get("calendar") or "").strip() for ev in events if str(ev.get("calendar") or "").strip()})
             return {
                 "list": events,
-                "count": int(data.get("count") or len(events)),
+                "count": len(events),
+                "calendars": calendars,
                 "synced_at": str(data.get("synced_at") or ""),
                 "range": data.get("range"),
                 "source": str(data.get("source") or ""),

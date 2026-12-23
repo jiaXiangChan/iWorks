@@ -54,6 +54,7 @@ struct AppConfig: Decodable {
 
     struct Workspace: Decodable {
         let vaultPath: String
+        let ignoreDirs: [String]
         let notesDir: String
         let contentDir: String
         let inspirationDir: String
@@ -65,9 +66,14 @@ struct AppConfig: Decodable {
         let autoRefreshSeconds: Int
     }
 
+    struct CalendarConfig: Decodable {
+        let names: [String]
+    }
+
     let service: Service
     let workspace: Workspace
     let polling: Polling
+    let calendar: CalendarConfig
 }
 
 struct ConfigWarning: Decodable, Identifiable {
@@ -91,6 +97,7 @@ struct ConfigPatch: Encodable {
 
     struct Workspace: Encodable {
         var vaultPath: String? = nil
+        var ignoreDirs: [String]? = nil
         var notesDir: String? = nil
         var contentDir: String? = nil
         var inspirationDir: String? = nil
@@ -102,9 +109,14 @@ struct ConfigPatch: Encodable {
         var autoRefreshSeconds: Int? = nil
     }
 
+    struct Calendar: Encodable {
+        var names: [String]? = nil
+    }
+
     var service: Service? = nil
     var workspace: Workspace? = nil
     var polling: Polling? = nil
+    var calendar: Calendar? = nil
 }
 
 // MARK: - 数据源
