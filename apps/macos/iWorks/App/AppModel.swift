@@ -361,14 +361,14 @@ final class AppModel: ObservableObject {
 
     /// 新增分类规则并立即重分类；成功后刷新列表。
     @discardableResult
-    func addAssetRule(path: String, name: String, icon: String, seq: Int) async -> Bool {
+    func addAssetRule(path: String, name: String, icon: String, iconColor: String, seq: Int) async -> Bool {
         guard host.isRunning else {
             lastError = "服务未运行，暂不能保存分类规则"
             return false
         }
         do {
             let envelope = try await client.addAssetRule(
-                AssetRuleDraft(path: path, name: name, icon: icon, seq: seq)
+                AssetRuleDraft(path: path, name: name, icon: icon, iconColor: iconColor, seq: seq)
             )
             assetRules = envelope.rules
             configNotice = "分类规则已添加"
@@ -398,7 +398,37 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 清空页面提示与错误（打开新增表单前调用）。
+    /// 编辑指定序号的分类规则并立即重分类；成功后刷新列表。
+    @discardableResult
+    func updateAssetRule(
+        at index: Int,
+        path: String,
+        name: String,
+        icon: String,
+        iconColor: String,
+        seq: Int
+    ) async -> Bool {
+        guard host.isRunning else {
+            lastError = "服务未运行，暂不能修改分类规则"
+            return false
+        }
+        do {
+            let envelope = try await client.updateAssetRule(
+                index: index,
+                draft: AssetRuleDraft(path: path, name: name, icon: icon, iconColor: iconColor, seq: seq)
+            )
+            assetRules = envelope.rules
+            configNotice = "分类规则已更新"
+            lastError = nil
+            return true
+        } catch {
+            configNotice = nil
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
+    /// 清空页面提示与错误（打开新增 / 编辑表单前调用）。
     func clearMessages() {
         configNotice = nil
         lastError = nil

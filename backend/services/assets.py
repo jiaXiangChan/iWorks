@@ -487,13 +487,26 @@ class AssetCenter:
     def rules_payload(self) -> dict[str, Any]:
         return {"rules": self.rules.raw_dump(), "labels": self.rules.labels_dump()}
 
-    def add_rule(self, *, path: str, name: str, icon: str = "", seq: Any = None) -> dict[str, Any]:
+    def add_rule(
+        self,
+        *,
+        path: str,
+        name: str,
+        icon: str = "",
+        icon_color: str = "",
+        seq: Any = None,
+    ) -> dict[str, Any]:
         """新增一条分类规则：path 为 Vault 内文件夹相对路径，按顺序匹配，新规则插在兜底规则 ** 之前。"""
         rel = _normalize_rule_folder(path)
         clean_name = str(name or "").strip()
         if not clean_name:
             raise ValueError("请填写分类名")
         clean_icon = str(icon or "").strip() or "📁"
+        clean_color = str(icon_color or "").strip()
+        if clean_color:
+            if not re.fullmatch(r"#[0-9A-Fa-f]{6}", clean_color):
+                raise ValueError("图标颜色需为 #RRGGBB 格式")
+            clean_color = clean_color.upper()
         with self._lock:
             vault = self.vault
         if not vault:
@@ -525,13 +538,15 @@ class AssetCenter:
         if not type_name:
             type_name = "cat_" + hashlib.sha1(rel.encode("utf-8")).hexdigest()[:8]
 
-        rule = {
+        rule: dict[str, Any] = {
             "path": pattern,
             "type": type_name,
             "name": clean_name,
             "icon": clean_icon,
             "seq": parsed_seq,
         }
+        if clean_color:
+            rule["icon_color"] = clean_color
         updated = list(existing)
         insert_at = next(
             (index for index, item in enumerate(updated) if str(item.get("path") or "") == "**"),
@@ -543,6 +558,84 @@ class AssetCenter:
         self._reclassify()
         self.logger.info("asset rule added", extra={"path": pattern, "type": type_name})
         return {"rule": rule, **self.rules_payload()}
+
+    def update_rule(
+        self,
+        index: int,
+        *,
+        path: str = "",
+        name: str,
+        icon: str = "",
+        icon_color: str = "",
+        seq: Any = None,
+    ) -> dict[str, Any]:
+        """编辑指定序号的分类规则：保持 type 与所在顺序不变，可改文件夹、分类名、图标、颜色与优先级。"""
+        existing = self.rules.raw_dump()
+        if index < 0 or index >= len(existing):
+            raise ValueError("分类规则不存在")
+        current = existing[index]
+        clean_name = str(name or "").strip()
+        if not clean_name:
+            raise ValueError("请填写分类名")
+        clean_icon = str(icon or "").strip() or "📁"
+        clean_color = str(icon_color or "").strip()
+        if clean_color:
+            if not re.fullmatch(r"#[0-9A-Fa-f]{6}", clean_color):
+                raise ValueError("图标颜色需为 #RRGGBB 格式")
+            clean_color = clean_color.upper()
+
+        if seq is None or str(seq).strip() == "":
+            parsed_seq = _rule_seq(current)
+        else:
+            try:
+                parsed_seq = int(seq)
+            except (TypeError, ValueError):
+                raise ValueError("优先级需为整数") from None
+            if not 0 <= parsed_seq <= 9999:
+                raise ValueError("优先级需在 0 到 9999 之间")
+
+        current_pattern = str(current.get("path") or "")
+        if current_pattern == "**":
+            pattern = "**"
+        else:
+            rel = _normalize_rule_folder(path)
+            with self._lock:
+                vault = self.vault
+            if not vault:
+                raise ValueError("请先在数据源中配置 Obsidian Vault")
+            if not (Path(vault) / rel).is_dir():
+                raise ValueError(f"Vault 中不存在该文件夹：{rel}")
+            pattern = f"{rel}/**"
+            if any(
+                position != index and str(item.get("path") or "") == pattern
+                for position, item in enumerate(existing)
+            ):
+                raise ValueError("该文件夹已有分类规则")
+
+        updated_rule = dict(current)
+        updated_rule.update(
+            {
+                "path": pattern,
+                "name": clean_name,
+                "icon": clean_icon,
+                "seq": parsed_seq,
+            }
+        )
+        if clean_color:
+            updated_rule["icon_color"] = clean_color
+        else:
+            updated_rule.pop("icon_color", None)
+
+        updated = list(existing)
+        updated[index] = updated_rule
+        if not self.rules.save(updated):
+            raise ValueError("分类规则保存失败")
+        self._reclassify()
+        self.logger.info(
+            "asset rule updated",
+            extra={"path": pattern, "type": updated_rule.get("type")},
+        )
+        return {"rule": updated_rule, **self.rules_payload()}
 
     def remove_rule(self, index: int) -> dict[str, Any]:
         """按规则文件中的序号移除一条分类规则；默认兜底规则 ** 不可删除。"""

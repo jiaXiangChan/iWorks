@@ -33,6 +33,32 @@ enum BrandTheme {
     static let subtleFill = Color.primary.opacity(0.04)
 }
 
+extension Color {
+    /// 从 `#RRGGBB` 十六进制字符串创建颜色；非法格式返回 nil。
+    init?(hex: String) {
+        let cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "#", with: "")
+        guard cleaned.count == 6, let value = UInt32(cleaned, radix: 16) else { return nil }
+        self.init(
+            .sRGB,
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255,
+            opacity: 1
+        )
+    }
+
+    /// 转换为 `#RRGGBB` 字符串（供分类规则持久化）；无法转换时回落品牌主色。
+    var hexString: String {
+        let nsColor = NSColor(self)
+        guard let rgb = nsColor.usingColorSpace(.sRGB) else { return "#3C3489" }
+        let r = Int(round(rgb.redComponent * 255))
+        let g = Int(round(rgb.greenComponent * 255))
+        let b = Int(round(rgb.blueComponent * 255))
+        return String(format: "#%02X%02X%02X", r, g, b)
+    }
+}
+
 /// 时间与展示格式的统一出口，避免各页面各写一套。
 enum AppFormat {
 

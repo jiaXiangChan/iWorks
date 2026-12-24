@@ -118,7 +118,10 @@
     const total = stats.total || 0;
     cardBox.innerHTML = visible.map(([type, label]) => {
       const count = (stats.by_type && stats.by_type[type]) || 0;
-      const iconHtml = label.icon ? esc(label.icon) : WayneView.typeIcon(type);
+      const rawIcon = typeof label.icon === 'string' ? label.icon : '';
+      const isSymbol = rawIcon.startsWith('sf:');
+      const iconHtml = (!rawIcon || isSymbol) ? WayneView.typeIcon(type) : esc(rawIcon);
+      const iconColor = typeof label.icon_color === 'string' ? label.icon_color : '';
       return V().c.catCard(
         type,
         iconHtml,
@@ -126,6 +129,7 @@
         count,
         total,
         state.currentType === type,
+        iconColor,
       );
     }).join('');
     const noteCard = $('#note-card');

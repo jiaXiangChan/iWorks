@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import SwiftUI
 
@@ -18,12 +19,19 @@ private func relativePathToVault(_ url: URL, vaultPath raw: String) -> String {
     return url.lastPathComponent
 }
 
+/// 分类规则编辑上下文：index 为 nil 表示新增，否则编辑对应序号的规则。
+private struct RuleEditorContext: Identifiable {
+    let id = UUID()
+    let index: Int?
+    let rule: AssetRule?
+}
+
 /// 「数据源」：Obsidian Vault、资产分类规则、忽略目录、日历同步与轮询间隔。
 struct DataSourcesPage: View {
     @ObservedObject var model: AppModel
     @State private var testing = false
     @State private var saving = false
-    @State private var showingRuleSheet = false
+    @State private var ruleEditor: RuleEditorContext?
 
     private var trimmedVault: String {
         model.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -81,8 +89,8 @@ struct DataSourcesPage: View {
             await model.refreshPermissions()
             await model.loadAssetRules()
         }
-        .sheet(isPresented: $showingRuleSheet) {
-            AddAssetRuleSheet(model: model)
+        .sheet(item: $ruleEditor) { context in
+            AssetRuleEditorSheet(model: model, index: context.index, rule: context.rule)
         }
     }
 
@@ -160,9 +168,7 @@ struct DataSourcesPage: View {
                     VStack(spacing: 0) {
                         ForEach(Array(model.assetRules.enumerated()), id: \.offset) { index, rule in
                             HStack(alignment: .center, spacing: 10) {
-                                Text(rule.displayIcon)
-                                    .font(.system(size: 15))
-                                    .frame(width: 22)
+                                RuleIconView(rule: rule)
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 6) {
                                         Text(rule.displayName)
@@ -179,13 +185,22 @@ struct DataSourcesPage: View {
                                         .truncationMode(.middle)
                                 }
                                 Spacer(minLength: 8)
-                                if !rule.isCatchAll {
-                                    Button("移除") {
-                                        Task { await model.removeAssetRule(at: index) }
+                                HStack(spacing: 10) {
+                                    Button("编辑") {
+                                        model.clearMessages()
+                                        ruleEditor = RuleEditorContext(index: index, rule: rule)
                                     }
                                     .buttonStyle(.borderless)
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(BrandTheme.accent)
+                                    if !rule.isCatchAll {
+                                        Button("移除") {
+                                            Task { await model.removeAssetRule(at: index) }
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(BrandTheme.accent)
+                                    }
                                 }
                             }
                             .padding(.vertical, 7)
@@ -199,7 +214,7 @@ struct DataSourcesPage: View {
                 HStack(spacing: 8) {
                     Button {
                         model.clearMessages()
-                        showingRuleSheet = true
+                        ruleEditor = RuleEditorContext(index: nil, rule: nil)
                     } label: {
                         Label("添加分类规则", systemImage: "plus")
                     }
@@ -852,23 +867,56 @@ struct AboutPage: View {
 
 // MARK: - 添加分类规则
 
-/// 「资产分类规则」新增表单：选择 Vault 内文件夹并填写分类名、图标与优先级。
-private struct AddAssetRuleSheet: View {
+/// 分类规则图标：新规则使用系统 SF Symbols 与自定义颜色，旧规则兼容 emoji。
+private struct RuleIconView: View {
+    let rule: AssetRule
+
+    var body: some View {
+        Group {
+            if let symbol = rule.symbolName {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color(hex: rule.resolvedColorHex ?? "") ?? BrandTheme.accent)
+            } else {
+                Text(rule.displayIcon)
+                    .font(.system(size: 15))
+            }
+        }
+        .frame(width: 22, height: 22)
+    }
+}
+
+/// 「资产分类规则」新增 / 编辑表单：选择 Vault 内文件夹并填写分类名、图标（系统图标库）、颜色与优先级。
+private struct AssetRuleEditorSheet: View {
     @ObservedObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
 
-    @State private var folderPath = ""
-    @State private var name = ""
-    @State private var icon = "📁"
+    let index: Int?
+    let rule: AssetRule?
+
+    @State private var folderPath: String
+    @State private var name: String
+    @State private var iconSymbol: String
+    @State private var iconColor: String
+    @State private var showingIconPicker = false
     @State private var seqText: String
     @State private var saving = false
     @State private var localError: String?
 
-    init(model: AppModel) {
+    init(model: AppModel, index: Int?, rule: AssetRule?) {
         self.model = model
-        let next = (model.assetRules.map(\.order).max() ?? 0) + 1
-        _seqText = State(initialValue: String(next))
+        self.index = index
+        self.rule = rule
+        let nextSeq = (model.assetRules.map(\.order).max() ?? 0) + 1
+        _folderPath = State(initialValue: rule?.isCatchAll == true ? "" : (rule?.folderPath ?? ""))
+        _name = State(initialValue: rule?.displayName ?? "")
+        _iconSymbol = State(initialValue: rule?.symbolName ?? "folder")
+        _iconColor = State(initialValue: rule?.resolvedColorHex ?? IconCustomColorStore.load())
+        _seqText = State(initialValue: String(rule?.order ?? nextSeq))
     }
+
+    private var isEditing: Bool { index != nil }
+    private var isCatchAll: Bool { rule?.isCatchAll == true }
 
     private var trimmedFolder: String {
         folderPath.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -878,29 +926,42 @@ private struct AddAssetRuleSheet: View {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var trimmedIcon: String {
-        let value = icon.trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? "📁" : value
-    }
-
     private var seqValue: Int? {
         Int(seqText.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private var canSubmit: Bool {
-        guard !trimmedFolder.isEmpty, !trimmedName.isEmpty, !saving else { return false }
+        guard !trimmedName.isEmpty, !saving else { return false }
+        if !isCatchAll, trimmedFolder.isEmpty { return false }
         guard let seq = seqValue else { return false }
         return (0...9999).contains(seq)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("添加分类规则")
+            Text(isEditing ? "编辑分类规则" : "添加分类规则")
                 .font(.system(size: 16, weight: .semibold))
 
             field("文件夹") {
-                PathPickerField(placeholder: "选择 Vault 内的文件夹", path: folderPath, compact: true) {
-                    chooseFolder()
+                if isCatchAll {
+                    Text("**（兜底规则）")
+                        .font(.system(size: 12.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            BrandTheme.fieldBackground,
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(BrandTheme.hairline, lineWidth: 1)
+                        )
+                } else {
+                    PathPickerField(placeholder: "选择 Vault 内的文件夹", path: folderPath, compact: true) {
+                        chooseFolder()
+                    }
                 }
             }
 
@@ -910,8 +971,39 @@ private struct AddAssetRuleSheet: View {
             }
 
             field("图标") {
-                TextField("例如：📘", text: $icon)
-                    .textFieldStyle(.roundedBorder)
+                Button {
+                    showingIconPicker = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: iconSymbol)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color(hex: iconColor) ?? BrandTheme.accent)
+                            .frame(width: 22, height: 22)
+                        Text(iconSymbol)
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 6)
+                        Text("选择图标")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(BrandTheme.accent)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        BrandTheme.fieldBackground,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(BrandTheme.hairline, lineWidth: 1)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $showingIconPicker, arrowEdge: .bottom) {
+                    IconPickerPopover(symbol: $iconSymbol, colorHex: $iconColor)
+                }
             }
 
             field("优先级") {
@@ -928,7 +1020,7 @@ private struct AddAssetRuleSheet: View {
                 Spacer(minLength: 0)
                 Button("取消") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(saving ? "添加中…" : "添加") {
+                Button(saving ? "保存中…" : (isEditing ? "保存" : "添加")) {
                     Task { await submit() }
                 }
                 .buttonStyle(.borderedProminent)
@@ -937,6 +1029,9 @@ private struct AddAssetRuleSheet: View {
         }
         .padding(20)
         .frame(width: 420)
+        .onDisappear {
+            NSColorPanel.shared.orderOut(nil)
+        }
     }
 
     private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
@@ -979,19 +1074,257 @@ private struct AddAssetRuleSheet: View {
             localError = "优先级需为 0 到 9999 的整数"
             return
         }
+        guard Color(hex: iconColor) != nil else {
+            localError = "图标颜色需为 #RRGGBB 格式"
+            return
+        }
         localError = nil
         saving = true
-        let ok = await model.addAssetRule(
-            path: trimmedFolder,
-            name: trimmedName,
-            icon: trimmedIcon,
-            seq: seq
-        )
+        let iconValue = "sf:\(iconSymbol)"
+        let ok: Bool
+        if let index {
+            ok = await model.updateAssetRule(
+                at: index,
+                path: isCatchAll ? "**" : trimmedFolder,
+                name: trimmedName,
+                icon: iconValue,
+                iconColor: iconColor,
+                seq: seq
+            )
+        } else {
+            ok = await model.addAssetRule(
+                path: trimmedFolder,
+                name: trimmedName,
+                icon: iconValue,
+                iconColor: iconColor,
+                seq: seq
+            )
+        }
         saving = false
         if ok {
             dismiss()
         } else {
-            localError = model.lastError ?? "添加分类规则失败"
+            localError = model.lastError ?? (isEditing ? "保存分类规则失败" : "添加分类规则失败")
+        }
+    }
+}
+
+// MARK: - 系统图标选择
+
+/// 图标选择器的预设色块（固定 8 色）。
+private enum IconPalette {
+    static let colors: [String] = [
+        "#3C3489",
+        "#2563EB",
+        "#0891B2",
+        "#16A34A",
+        "#EA580C",
+        "#DC2626",
+        "#7C3AED",
+        "#6B7280",
+    ]
+}
+
+/// 图标自定义颜色存储：记住上一次选择的颜色（桌面端本地偏好）。
+private enum IconCustomColorStore {
+    static let key = "iWorks.assetRuleIconCustomColor"
+    static let fallback = "#3C3489"
+
+    static func load() -> String {
+        guard let value = UserDefaults.standard.string(forKey: key),
+              Color(hex: value) != nil else { return fallback }
+        return value
+    }
+
+    static func save(_ hex: String) {
+        guard Color(hex: hex) != nil else { return }
+        UserDefaults.standard.set(hex, forKey: key)
+    }
+}
+
+/// Apple 系统图标库（SF Symbols）选择器：搜索、选择图标并修改颜色。
+private struct IconPickerPopover: View {
+    @Binding var symbol: String
+    @Binding var colorHex: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private static let candidates: [String] = [
+        "folder", "folder.fill", "folder.badge.plus", "folder.badge.gearshape",
+        "doc.text", "doc.text.fill", "doc.richtext", "doc.on.doc", "doc.on.doc.fill",
+        "book", "book.fill", "book.closed", "book.closed.fill", "text.book.closed",
+        "notebook", "journal", "newspaper", "newspaper.fill", "magazine", "magazine.fill",
+        "pencil", "pencil.circle", "square.and.pencil", "highlighter",
+        "paintbrush", "paintbrush.fill", "paintpalette", "paintpalette.fill",
+        "scissors", "ruler", "paperclip", "link", "tag", "tag.fill",
+        "bookmark", "bookmark.fill", "archivebox", "archivebox.fill",
+        "tray", "tray.fill", "tray.and.arrow.down", "tray.and.arrow.up", "inbox",
+        "box", "box.fill", "briefcase", "briefcase.fill", "case",
+        "calendar", "checkmark.seal", "checkmark.seal.fill", "star", "star.fill",
+        "heart", "heart.fill", "flag", "flag.fill", "lightbulb", "lightbulb.fill",
+        "brain.head.profile", "sparkles", "wand.and.stars",
+        "camera", "camera.fill", "photo", "photo.fill", "photo.on.rectangle",
+        "video", "video.fill", "film", "film.fill", "mic", "mic.fill", "waveform",
+        "music.note", "headphones", "gamecontroller", "gamecontroller.fill",
+        "text.bubble", "text.bubble.fill", "quote.bubble", "bubble.left.and.bubble.right",
+        "megaphone", "megaphone.fill", "paperplane", "envelope", "envelope.fill", "phone",
+        "bell", "bell.fill", "bell.badge", "person", "person.fill", "person.2", "person.2.fill",
+        "house", "house.fill", "building.2", "building.2.fill", "building.columns",
+        "map", "location", "globe", "clock", "alarm", "timer",
+        "magnifyingglass", "gearshape", "gearshape.fill",
+        "wrench.and.screwdriver", "wrench.and.screwdriver.fill", "hammer", "hammer.fill",
+        "key", "key.fill", "lock", "lock.fill", "shield", "shield.fill", "eye", "eye.fill",
+        "hand.raised", "hand.thumbsup", "hand.thumbsup.fill", "face.smiling",
+        "chart.bar", "chart.bar.fill", "chart.pie", "chart.pie.fill", "chart.line.uptrend.xyaxis",
+        "list.bullet", "checklist", "checkmark.circle", "checkmark.circle.fill",
+        "xmark.circle", "plus.circle", "info.circle", "questionmark.circle", "exclamationmark.triangle",
+        "graduationcap", "graduationcap.fill", "studentdesk",
+        "moon", "moon.fill", "moon.stars", "sun.max", "sun.max.fill",
+        "cloud", "cloud.fill", "umbrella", "leaf", "leaf.fill", "tree", "flower",
+        "flame", "drop", "bolt", "cart", "cart.fill", "bag", "bag.fill",
+        "gift", "gift.fill", "creditcard", "banknote",
+        "keyboard", "desktopcomputer", "laptopcomputer", "iphone", "printer",
+        "externaldrive", "internaldrive",
+        "square.grid.2x2", "square.grid.2x2.fill", "rectangle.grid.2x2", "circle.grid.2x2",
+        "airplane", "car", "bicycle", "figure.walk", "dumbbell",
+        "cup.and.saucer", "fork.knife", "bed.double", "sofa", "lamp.desk",
+        "text.alignleft", "character.book.closed", "square.and.arrow.up", "trash", "trash.fill",
+    ]
+
+    private var symbols: [String] {
+        let available = Self.candidates.filter {
+            NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil
+        }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty else { return available }
+        return available.filter { $0.lowercased().contains(trimmed) }
+    }
+
+    private var color: Color {
+        Color(hex: colorHex) ?? BrandTheme.accent
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("选择图标")
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer(minLength: 8)
+                Text(symbol)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+
+            TextField("搜索图标名称", text: $query)
+                .textFieldStyle(.roundedBorder)
+
+            ScrollView {
+                if symbols.isEmpty {
+                    Text("没有匹配的图标")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 24)
+                } else {
+                    LazyVGrid(
+                        columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7),
+                        spacing: 6
+                    ) {
+                        ForEach(symbols, id: \.self) { name in
+                            Button {
+                                symbol = name
+                            } label: {
+                                Image(systemName: name)
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(color)
+                                    .frame(width: 34, height: 34)
+                                    .background(
+                                        symbol == name ? color.opacity(0.14) : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .strokeBorder(
+                                                symbol == name ? color.opacity(0.5) : Color.clear,
+                                                lineWidth: 1
+                                            )
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .help(name)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+            .frame(height: 230)
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("颜色")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+
+                HStack(spacing: 6) {
+                    ForEach(IconPalette.colors, id: \.self) { hex in
+                        Button {
+                            colorHex = hex
+                        } label: {
+                            Circle()
+                                .fill(Color(hex: hex) ?? BrandTheme.accent)
+                                .frame(width: 20, height: 20)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(
+                                            Color.primary.opacity(
+                                                colorHex.uppercased() == hex.uppercased() ? 0.85 : 0.15
+                                            ),
+                                            lineWidth: 1.5
+                                        )
+                                )
+                                .padding(2)
+                        }
+                        .buttonStyle(.plain)
+                        .help(hex)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    ColorPicker(
+                        "自定义颜色",
+                        selection: Binding(
+                            get: { color },
+                            set: { colorHex = $0.hexString }
+                        ),
+                        supportsOpacity: false
+                    )
+                    .font(.system(size: 12))
+                    Spacer(minLength: 6)
+                    TextField("#RRGGBB", text: $colorHex)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .frame(width: 96)
+                }
+            }
+
+            HStack {
+                Button("完成") {
+                    NSColorPanel.shared.orderOut(nil)
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(16)
+        .frame(width: 340)
+        .onChange(of: colorHex) { value in
+            IconCustomColorStore.save(value)
+        }
+        .onDisappear {
+            NSColorPanel.shared.orderOut(nil)
         }
     }
 }

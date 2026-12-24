@@ -185,11 +185,12 @@
     </div>`;
     },
     c: {
-      catCard(type, iconHtml, name, count, total, active) {
+      catCard(type, iconHtml, name, count, total, active, color) {
         const pct = total ? Math.round((count / total) * 100) : 0;
+        const colorStyle = color ? ` style="color:${esc(color)}"` : '';
         return `
         <button type="button" class="cat-card${active ? ' active' : ''}" data-type="${esc(type)}">
-          <span class="cc-ico">${iconHtml}</span>
+          <span class="cc-ico"${colorStyle}>${iconHtml}</span>
           <span class="cc-name">${esc(name)}</span>
           <span class="cc-count">${count}</span>
           <span class="cc-bar"><i style="width:${pct}%"></i></span>

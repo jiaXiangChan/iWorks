@@ -440,11 +440,33 @@ def asset_rule_add(app: "Application", request: ApiRequest, params: dict[str, st
             path=str(body.get("path") or ""),
             name=str(body.get("name") or ""),
             icon=str(body.get("icon") or ""),
+            icon_color=str(body.get("icon_color") or ""),
             seq=body.get("seq"),
         )
     except ValueError as exc:
         raise ApiError(422, "invalid_asset_rule", str(exc)) from exc
     return ApiResponse.json(payload, status=201)
+
+
+def asset_rule_update(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:
+    center = _asset_center(app)
+    try:
+        index = int(params["index"])
+    except (TypeError, ValueError):
+        raise ApiError(400, "invalid_rule_index", "规则序号必须是整数") from None
+    body = request.json()
+    try:
+        payload = center.update_rule(
+            index,
+            path=str(body.get("path") or ""),
+            name=str(body.get("name") or ""),
+            icon=str(body.get("icon") or ""),
+            icon_color=str(body.get("icon_color") or ""),
+            seq=body.get("seq"),
+        )
+    except ValueError as exc:
+        raise ApiError(422, "invalid_asset_rule", str(exc)) from exc
+    return ApiResponse.json(payload)
 
 
 def asset_rule_remove(app: "Application", request: ApiRequest, params: dict[str, str]) -> ApiResponse:

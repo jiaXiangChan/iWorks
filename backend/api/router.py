@@ -42,6 +42,7 @@ ROUTES: list[tuple[str, str, Handler]] = [
     ("POST", "api/assets/scan", handlers.assets_scan),
     ("GET", "api/assets/rules", handlers.assets_rules),
     ("POST", "api/assets/rules", handlers.asset_rule_add),
+    ("PUT", "api/assets/rules/{index}", handlers.asset_rule_update),
     ("DELETE", "api/assets/rules/{index}", handlers.asset_rule_remove),
     ("GET", "api/assets/{asset_id}/content", handlers.asset_content),
     ("GET", "api/assets/{asset_id}/note", handlers.asset_note_get),

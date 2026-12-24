@@ -142,6 +142,7 @@ struct AssetRule: Decodable {
     let type: String
     let name: String?
     let icon: String?
+    let iconColor: String?
     let seq: Int?
     let hidden: Bool?
 
@@ -161,6 +162,18 @@ struct AssetRule: Decodable {
         return "📁"
     }
 
+    /// `sf:<名称>` 形式表示系统 SF Symbols 图标；旧规则仍是 emoji。
+    var symbolName: String? {
+        guard let icon, icon.hasPrefix("sf:") else { return nil }
+        let symbol = String(icon.dropFirst(3)).trimmingCharacters(in: .whitespacesAndNewlines)
+        return symbol.isEmpty ? nil : symbol
+    }
+
+    var resolvedColorHex: String? {
+        guard let iconColor, !iconColor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return iconColor
+    }
+
     var order: Int { seq ?? 0 }
     var isCatchAll: Bool { path == "**" }
 }
@@ -169,7 +182,13 @@ struct AssetRuleDraft: Encodable {
     let path: String
     let name: String
     let icon: String
+    let iconColor: String
     let seq: Int
+
+    enum CodingKeys: String, CodingKey {
+        case path, name, icon, seq
+        case iconColor = "icon_color"
+    }
 }
 
 struct AssetRulesEnvelope: Decodable {

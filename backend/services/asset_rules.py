@@ -56,6 +56,9 @@ def serialize_rules(rules: list[dict[str, Any]]) -> str:
         lines.append(f'    type: {_quote(rule.get("type", "other"))}')
         lines.append(f'    name: {_quote(rule.get("name", ""))}')
         lines.append(f'    icon: {_quote(rule.get("icon", "📁"))}')
+        icon_color = str(rule.get("icon_color") or "").strip()
+        if icon_color:
+            lines.append(f'    icon_color: {_quote(icon_color)}')
         try:
             seq = int(rule.get("seq", 0) or 0)
         except (TypeError, ValueError):
@@ -167,6 +170,7 @@ class AssetRules:
                 labels[type_name] = {
                     "name": str(item.get("name") or type_name),
                     "icon": str(item.get("icon") or "📁"),
+                    "icon_color": str(item.get("icon_color") or ""),
                     "hidden": bool(item.get("hidden", False)),
                     "seq": seq,
                 }

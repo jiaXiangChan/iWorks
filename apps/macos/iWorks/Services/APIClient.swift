@@ -80,6 +80,11 @@ struct APIClient {
         return try await send("/api/assets/rules", method: "POST", body: data)
     }
 
+    func updateAssetRule(index: Int, draft: AssetRuleDraft) async throws -> AssetRulesEnvelope {
+        let data = try JSONEncoder().encode(draft)
+        return try await send("/api/assets/rules/\(index)", method: "PUT", body: data)
+    }
+
     func removeAssetRule(index: Int) async throws -> AssetRulesEnvelope {
         try await send("/api/assets/rules/\(index)", method: "DELETE", body: nil)
     }
