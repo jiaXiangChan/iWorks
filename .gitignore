@@ -32,6 +32,11 @@ apps/windows/bin/
 apps/windows/obj/
 *.user
 
+# 打包缓存与产物（内置 Python 运行时、衍生构建、DMG）
+packaging/macos/.cache/
+packaging/macos/build/
+*.dmg
+
 # 设计稿中间产物
 *.tmp
 

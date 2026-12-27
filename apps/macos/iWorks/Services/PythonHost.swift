@@ -119,6 +119,14 @@ final class PythonHost {
         task.currentDirectoryURL = backendRoot
         var environment = ProcessInfo.processInfo.environment
         environment["PYTHONUNBUFFERED"] = "1"
+        // 打包后的后端位于已签名的 App 包内：禁止写 __pycache__，否则会破坏代码签名封条
+        environment["PYTHONDONTWRITEBYTECODE"] = "1"
+        // 隔离开发机上的用户级包与外部 Python 配置，只用 App 内置标准库
+        environment["PYTHONNOUSERSITE"] = "1"
+        environment["PYTHONUTF8"] = "1"
+        environment.removeValue(forKey: "PYTHONHOME")
+        environment.removeValue(forKey: "PYTHONPATH")
+        environment.removeValue(forKey: "PYTHONSTARTUP")
         environment["IWORKS_DATA_DIR"] = RuntimePaths.appSupport.path
         if let frontend = RuntimePaths.frontendDirectory {
             environment["IWORKS_FRONTEND_DIR"] = frontend.path

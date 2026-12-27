@@ -48,18 +48,32 @@ enum RuntimePaths {
 
     // MARK: - 后端定位
 
-    /// 打包后优先 App 内 `Resources/backend`；开发期回落仓库路径。
+    /// App 包内资源目录（打包后 backend / frontend / python 都在这里）。
+    static var bundledResources: URL? { Bundle.main.resourceURL }
+
+    /// 是否运行在打包后的 .app 内（`Resources/backend/main.py` 存在）。
+    /// 打包形态只使用 App 内资源，不再回落到开发机仓库，避免误用外部代码与系统 Python。
+    static var isBundledLayout: Bool {
+        guard let resource = bundledResources else { return false }
+        return FileManager.default.fileExists(
+            atPath: resource.appendingPathComponent("backend/main.py").path
+        )
+    }
+
+    /// 打包后优先 App 内 `Resources/backend`；未打包时回落到环境变量与开发机仓库路径。
     static var backendCandidates: [URL] {
         var candidates: [URL] = []
-        if let resource = Bundle.main.resourceURL {
+        if let resource = bundledResources {
             candidates.append(resource.appendingPathComponent("backend", isDirectory: true))
         }
         if let override = ProcessInfo.processInfo.environment["IWORKS_BACKEND_ROOT"], !override.isEmpty {
             candidates.append(URL(fileURLWithPath: override, isDirectory: true))
         }
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        candidates.append(home.appendingPathComponent("Projects/iWorks/backend", isDirectory: true))
-        candidates.append(home.appendingPathComponent("Projects/Wayne-os", isDirectory: true))
+        if !isBundledLayout {
+            let home = FileManager.default.homeDirectoryForCurrentUser
+            candidates.append(home.appendingPathComponent("Projects/iWorks/backend", isDirectory: true))
+            candidates.append(home.appendingPathComponent("Projects/Wayne-os", isDirectory: true))
+        }
         return candidates
     }
 
@@ -79,33 +93,38 @@ enum RuntimePaths {
     }
 
     static var frontendDirectory: URL? {
-        if let resource = Bundle.main.resourceURL {
+        if let resource = bundledResources {
             let bundled = resource.appendingPathComponent("frontend", isDirectory: true)
             if FileManager.default.fileExists(atPath: bundled.appendingPathComponent("index.html").path) {
                 return bundled
             }
         }
-        if let root = backendRoot {
-            let candidate = root.deletingLastPathComponent().appendingPathComponent("frontend", isDirectory: true)
-            if FileManager.default.fileExists(atPath: candidate.appendingPathComponent("index.html").path) {
-                return candidate
-            }
+        guard !isBundledLayout, let root = backendRoot else { return nil }
+        let candidate = root.deletingLastPathComponent().appendingPathComponent("frontend", isDirectory: true)
+        if FileManager.default.fileExists(atPath: candidate.appendingPathComponent("index.html").path) {
+            return candidate
         }
         return nil
     }
 
-    /// 解释器候选：项目 venv → Homebrew → 系统。都不存在时返回 nil，由界面给出可执行的修复提示。
+    /// 解释器候选：打包后只用 App 内 `Resources/python`；
+    /// 未打包（开发）时依次尝试环境变量 → 项目 venv → Homebrew → 系统。
     static var pythonExecutable: URL? {
         var candidates: [URL] = []
+        if let resource = bundledResources {
+            candidates.append(resource.appendingPathComponent("python/bin/python3"))
+        }
         if let override = ProcessInfo.processInfo.environment["IWORKS_PYTHON"], !override.isEmpty {
             candidates.append(URL(fileURLWithPath: override))
         }
-        if let root = backendRoot {
-            candidates.append(root.appendingPathComponent(".venv/bin/python3"))
+        if !isBundledLayout {
+            if let root = backendRoot {
+                candidates.append(root.appendingPathComponent(".venv/bin/python3"))
+            }
+            candidates.append(URL(fileURLWithPath: "/opt/homebrew/bin/python3"))
+            candidates.append(URL(fileURLWithPath: "/usr/local/bin/python3"))
+            candidates.append(URL(fileURLWithPath: "/usr/bin/python3"))
         }
-        candidates.append(URL(fileURLWithPath: "/opt/homebrew/bin/python3"))
-        candidates.append(URL(fileURLWithPath: "/usr/local/bin/python3"))
-        candidates.append(URL(fileURLWithPath: "/usr/bin/python3"))
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 

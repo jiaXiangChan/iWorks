@@ -31,6 +31,7 @@
 | 首次配置引导（桌面端软件三步向导：环境与旧数据 → Vault 实测 → 完成） | ✅（APP-006） |
 | 版本与系统信息（桌面端「关于」页：软件版本 / 当前系统 / 后端平台 / Python / 数据目录） | ✅（APP-007） |
 | macOS 管理层：菜单栏、自启动、进程托管、异常恢复、权限、原生主窗口（侧边滑轨 + 工作区） | ✅ 构建通过 |
+| macOS 打包：内置 Python / 后端 / 前端进 App、签名、公证、DMG | 🧱 脚本已就绪（待按下方「5. 打包 macOS 安装包」实测） |
 | macOS 自启动失败原因、端口冲突与启动失败详情 | ✅（START-006 / SERVICE-008/009/010） |
 | Windows 管理层（.NET 10 + WinUI 3） | 🧱 骨架，未在 Windows 编译 |
 | 原有业务模块（简报 / 内容 / 摄影 / 学习 / 提醒） | ⏳ Phase 4 迁移，界面显示真实空状态 |
@@ -157,6 +158,28 @@ open .build/Build/Products/Debug/iWorks.app
 
 进入 `apps/windows/README.md`，按「首次构建清单」在 Windows 环境校正包版本后再构建。
 当前开发机为 macOS，无 .NET SDK，**未编译验证**，不声称可用。
+
+### 5. 打包 macOS 安装包（DMG）
+
+```bash
+# 本机验证（ad-hoc 签名，无需开发者账号，仅本机/测试用）
+packaging/macos/build-dmg.sh
+# → packaging/macos/build/iWorks-1.0.0-arm64.dmg
+
+# 对外分发（Developer ID 签名 + 公证；凭据只需保存一次）
+xcrun notarytool store-credentials iworks-notary \
+  --apple-id "你的 Apple ID" --team-id "TEAMID" --password "App 专用密码"
+SIGN_IDENTITY="Developer ID Application: 你的名字 (TEAMID)" \
+NOTARY_PROFILE=iworks-notary \
+packaging/macos/build-dmg.sh
+```
+
+- 资源装配在 Xcode Build Phase（`apps/macos/Scripts/stage-resources.sh`）完成：Xcode 里 **Debug / Release / Archive** 构建出的 `iWorks.app` 都会自动带上 `Resources/{backend,frontend,python}`，开发期的 App 也是自包含的。内置 Python 由 `packaging/macos/prepare-python.sh` 按架构下载并用官方 SHA256SUMS 校验，缓存到 `packaging/macos/.cache/`（首次约 23 MB）；后端零三方依赖，不需要 pip。修改后端/前端源码后重新构建即可更新包内副本；终端里单独跑 `python3 backend/main.py` 仍直接读仓库目录。
+- `build-dmg.sh` 只负责 Xcode 构建之后的发布步骤：逐个重签 `Resources/python` 内的 Mach-O 二进制 → 带 entitlements 签 App → 可选公证/staple → 生成带 `/Applications` 软链的 DMG。对外分发必须用它（Xcode 不会给 `Resources` 里的嵌套二进制做 Developer ID 签名）。
+- 打包后 App 只使用包内 `Resources/{python,backend,frontend}`，不再回落系统 Python 或开发机仓库。服务生命周期仍由 `PythonHost` 托管：App 启动即拉起后端，App 正常退出 / 菜单「停止服务」/ 重启服务时同步回收（SIGTERM → 3 秒 → SIGKILL）。
+- Release 默认 `ONLY_ACTIVE_ARCH = YES`（单架构，与内置 Python 匹配）；Intel 机器用 `ARCH=x86_64` 单独出一份 DMG（内置 Python 为单架构，暂不产出 universal2；多架构构建会在资源装配阶段明确报错）。
+- 未签名/未公证的 DMG 在别的 Mac 上会被 Gatekeeper 拦截；对外发布需要 Apple Developer Program 的 **Developer ID Application** 证书并完成公证（Apple Distribution 证书不能用于公证）。「开机自启动」依赖 `SMAppService`，需把 App 放入 `/Applications` 且已正确签名。
+- 打包前提：Xcode、`xcodegen`，以及能访问 GitHub Releases；首次打包约下载 23 MB 运行时。
 
 ---
 

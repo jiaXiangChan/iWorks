@@ -6,3 +6,5 @@ SWIFT_OPTIMIZATION_LEVEL = -O
 SWIFT_COMPILATION_MODE = wholemodule
 DEBUG_INFORMATION_FORMAT = dwarf-with-dsym
 ENABLE_NS_ASSERTIONS = NO
+// 内置 Python 为单架构：Xcode 直接构建 / Archive 时只编当前架构（跨架构打包由 build-dmg.sh 传 ARCHS 指定）
+ONLY_ACTIVE_ARCH = YES

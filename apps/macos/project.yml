@@ -30,6 +30,14 @@ targets:
       base:
         CODE_SIGN_ENTITLEMENTS: Config/iWorks.entitlements
 
+    # Debug / Release / Archive 都把 backend、frontend 与内置 Python 装进 App，
+    # 构建产物即自包含；必须在 CodeSign 之前执行（postBuildScripts 位于所有 Build Phase 末尾）。
+    postBuildScripts:
+      - name: Stage bundled resources
+        shell: /bin/bash
+        script: '"${SRCROOT}/Scripts/stage-resources.sh"'
+        basedOnDependencyAnalysis: false
+
     info:
       path: iWorks/Resources/Info.plist
       properties:

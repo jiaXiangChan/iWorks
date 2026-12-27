@@ -17,6 +17,8 @@ MACOSX_DEPLOYMENT_TARGET = 13.0
 // ---- 语言 ----
 SWIFT_VERSION = 5.0
 ALWAYS_SEARCH_USER_PATHS = NO
+// 资源装配 Build Phase 需要读仓库资源与打包缓存、写入 App 包，关闭脚本沙盒
+ENABLE_USER_SCRIPT_SANDBOXING = NO
 
 // ---- 签名 ----
 // 本地开发用 ad-hoc（与 iFreeze 同策略）；分发阶段改 Developer ID 并填 DEVELOPMENT_TEAM。
